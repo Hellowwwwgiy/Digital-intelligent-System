@@ -39,6 +39,12 @@ conn = pymysql.connect(database="test", autocommit=True, charset="utf8mb4", **py
 ├── .env                     # LLM 配置（不入库，见 .gitignore）
 ├── .env.example             # 配置模板，复制为 .env 后填写密钥
 ├── .gitignore
+├── sql/                     # 提交用 SQL：建表、种子数据、关键查询
+│   ├── schema.sql           # 6 张表、主外键、唯一约束与二级索引
+│   ├── seed.sql             # 用户/课程/选课初始化数据
+│   └── queries.sql          # JOIN、聚合、权限视角、索引验证
+├── docs/                    # ER 图等文档资源
+│   └── er_diagram.png
 ├── lab0/                    # 实验 0：环境配置与向量入门
 │   ├── common.py            # 数据目录、连接、打印工具
 │   ├── 01_env_setup.py      # 环境与连通性检查、VECTOR 类型验证
@@ -186,6 +192,32 @@ select id, name, cosine_distance(embedding, '[0.1,0.2,0.3,0.4]') as d from demo_
 
 `visibility` 三态：`course`（教师公开发布）、`draft`（教师草稿）、`private`（学生个人资料）。分块表冗余 `course_id/owner_id/visibility`，让权限过滤可以在向量库与 SQL 两侧同时成立。
 
+#### ER 图
+
+![ER 图](docs/er_diagram.png)
+
+```mermaid
+erDiagram
+    USERS ||--o{ COURSES : teaches
+    USERS ||--o{ MATERIALS : owns
+    USERS ||--o{ ENROLLMENTS : selects
+    COURSES ||--o{ ENROLLMENTS : has
+    COURSES ||--o{ MATERIALS : contains
+    MATERIALS ||--o{ CHUNKS : splits
+    USERS ||--o{ QA_LOGS : asks
+```
+
+#### 关系模式
+
+- `users`(**id**, username UNIQUE, password_hash, display_name, role)
+- `courses`(**id**, code UNIQUE, title, teacher_id → users.id, capacity, description)
+- `enrollments`(**course_id → courses.id, student_id → users.id**, status)
+- `materials`(**id**, course_id → courses.id, owner_id → users.id, visibility, title, file_name, file_path, file_type, size_kb, content, created_at)
+- `chunks`(**id**, material_id → materials.id, course_id, owner_id, visibility, chunk_index, content)
+- `qa_logs`(**id**, course_id, student_id, question, answer, citations, backend, created_at)
+
+完整性约束：选课记录以 `(course_id, student_id)` 为主键，数据库层直接阻止重复选课；`courses.code`、`users.username` 唯一；`visibility` 只允许 `course/draft/private`，教师资料限定 `course/draft`；`materials.owner_id` 与登录用户一致才允许修改/删除；资料与分块通过 `material_id` 级联维护（应用层事务删除）。
+
 ### 6.2 业务功能与异常
 
 - 角色登录、个人信息维护；教师建课；学生浏览、选课、退课、查看已选；
@@ -247,6 +279,96 @@ private = collection.query(query_texts=[q], n_results=3,
 下载接口会按角色再校验一次可见性：学生只能下载已选课程的公开资料与自己的私人资料，草稿与他人私人资料返回 400；教师只能下载自己课程的公开资料与草稿。文件字节保存在 `lab2/storage/`，下载时按真实 MIME 类型返回（`application/pdf`、PPTX/DOCX 的 Office 类型、`text/markdown` 等），内容与上传文件逐字节一致。
 
 演示数据不再是“文本假装成 pptx/pdf”：`files.py` 用 python-pptx / reportlab / python-docx 生成真实的 PPTX、PDF、DOCX 文件，入库时用 pypdf / python-docx / python-pptx 抽取正文，RAG 检索与权限逻辑完全基于抽取出的文本。
+
+### 6.6 索引设计
+
+| 索引 | 定义 | 作用 |
+|---|---|---|
+| `PRIMARY` (enrollments) | `(course_id, student_id)` | 天然阻止重复选课；按课程统计人数走前缀索引 |
+| `idx_enrollments_student` | `(student_id)` | “我的课程”、学生维度统计 |
+| `uk_users_username` / `uk_courses_code` | 唯一索引 | 登录查询、课程编号唯一性由数据库保证 |
+| `idx_materials_course_vis` | `(course_id, visibility)` | 课程资料查询与权限过滤的主要入口 |
+| `idx_materials_owner` | `(owner_id)` | 学生/教师维护“我的资料” |
+| `idx_chunks_material` | `(material_id)` | 删除或重建资料时按资料定位分块 |
+| `idx_chunks_course_vis` | `(course_id, visibility)` | 计算 `blocked_chunks` 与课程分块统计 |
+| `idx_qa_logs_student` | `(student_id)` | 问答历史按学生倒序查询 |
+| Collection HNSW | 向量维度 384，cosine | 语义检索近似最近邻，避免全量距离计算 |
+
+索引验证写在 [sql/queries.sql](file:///d:/数据库系统/数智系统综合应用实验/sql/queries.sql) 第 8 组：`show index from materials` 查看定义，`explain select ... where course_id = ? and visibility = ?` 确认走 `idx_materials_course_vis`；向量侧在实验 0 中已用 `explain` 对比 `VECTOR INDEX SCAN` 与全表扫描。
+
+### 6.7 事务与一致性
+
+三个多步骤场景均使用显式事务（`start transaction` / `commit` / `rollback`）：
+
+1. **选课**：`select ... for update` 锁定课程行 → 校验重复与容量 → 插入选课记录 → 事务内重新统计人数。并发选同一门课时后到的事务等待行锁，避免两个请求同时通过容量检查造成超额；任一校验失败整体回滚。
+2. **资料上传**：`materials` 行与 `chunks` 行写在同一事务内；文件落盘和向量写入失败时回滚 SQL，并补偿删除已写文件与已生成的向量。
+3. **删除/改可见性**：先删除或更新 Collection 中的向量，再用事务同步删除/更新 `chunks` 与 `materials`，保证“检索即时失效”与关系数据一致。
+
+```python
+with self._tx() as cur:                      # service.py
+    cur.execute("select * from courses where id = %s for update", (course_id,))
+    ...                                       # 校验重复选课与容量
+    cur.execute("insert into enrollments ...")
+    cur.execute("select count(*) ...")        # 事务内统计
+```
+
+### 6.8 SQL 文件与关键查询
+
+| 文件 | 内容 |
+|---|---|
+| [schema.sql](file:///d:/数据库系统/数智系统综合应用实验/sql/schema.sql) | 建库、6 张表、主外键、唯一约束与全部二级索引 |
+| [seed.sql](file:///d:/数据库系统/数智系统综合应用实验/sql/seed.sql) | 5 个用户（口令 SHA-256）、3 门课程、3 条选课记录 |
+| [queries.sql](file:///d:/数据库系统/数智系统综合应用实验/sql/queries.sql) | 8 组查询：多表 JOIN、聚合统计、条件查询、权限视角、问答审计、索引验证 |
+
+多表 JOIN（课程 + 教师 + 选课人数）：
+
+```sql
+select c.id, c.code, c.title, u.display_name as teacher_name, c.capacity,
+       count(e.student_id) as enrolled
+from courses c
+join users u on u.id = c.teacher_id
+left join enrollments e on e.course_id = c.id and e.status = 'active'
+group by c.id, c.code, c.title, u.display_name, c.capacity;
+```
+
+聚合统计（每门课的可见性分布与容量余量）实测结果：CS301 公开资料 2、草稿 1、私人 3，选课 2/2 余量 0；CS302 选课 1/30 余量 29。
+
+### 6.9 测试用例与结果
+
+| # | 场景 | 输入 | 期望 | 实际 |
+|---|---|---|---|---|
+| 1 | 正常选课 | Ann 选 CS302 | 成功，人数 +1 | 通过 |
+| 2 | 重复选课 | Ann 再选 CS301 | 拒绝“重复选课” | 400 |
+| 3 | 容量不足 | Cara 选 CS301（2/2） | 拒绝“容量不足” | 400 |
+| 4 | 未选课问答 | Cara 问 CS301 | 拒绝访问 | 400 |
+| 5 | 未选课上传 | Cara 上传 CS301 笔记 | 拒绝 | 400 |
+| 6 | 非本课教师管理 | Li 上传 CS301 资料 | 拒绝 | 400 |
+| 7 | 学生改可见性 | Ann 把私人笔记改 course | 拒绝 | 400 |
+| 8 | 删除他人资料 | Bob 删除 Ann 笔记 | 拒绝 | 400 |
+| 9 | 非法文件类型 | 上传 `virus.exe` | 拒绝并提示类型 | 400 |
+| 10 | 文件超限 | 上传 11MB PDF | 拒绝并提示上限 | 400 |
+| 11 | 资料转草稿 | 教师把 Lecture 08 改 draft | 学生检索立即不再命中 | 通过 |
+| 12 | 删除资料 | Ann 删除自己的笔记 | 检索引用立即消失 | 通过 |
+| 13 | 越权检索 | Bob 提问同一问题 | 候选中无 Ann 私人笔记 | blocked 统计验证 |
+| 14 | 上传失败回滚 | 索引写入异常 | 资料行、分块、文件均不存在 | 通过 |
+
+完整结果见三份 `*_run.log` 与浏览器实测记录；演示脚本把每一项异常都作为断言执行，失败会中断。
+
+### 6.10 验收要求对照
+
+| 要求 | 实现位置 |
+|---|---|
+| 需求分析、角色与业务流程 | README 6.1 / 6.2，报告“需求分析” |
+| ER 图、关系模式、主外键约束 | README 6.1（图 + 模式），`sql/schema.sql` |
+| ≥3 张关联业务表 + SQL 建表 | 6 张表，`sql/schema.sql` |
+| 增删改查 + JOIN + 聚合 | 服务层 + `sql/queries.sql` 第 1~7 组 |
+| 索引设计与说明 | 6.6 索引表，`sql/queries.sql` 第 8 组 |
+| 事务与一致性场景 | 6.7 选课 / 上传 / 删除三个场景 |
+| 可交互界面与可重复运行 | Web 五视图，`start_web.bat`、`run_all.bat` |
+| 两类角色权限与服务端校验 | 教师/学生，`service.py` 全部方法先校验再执行 |
+| 异常处理与状态正确 | 6.9 的 14 条用例 |
+| SeekDB 智能检索关联业务数据 | 6.3 权限检索 + 引用含课程/类型/上传者 |
+| 数据变更维护检索 | 6.4 可见性同步与删除同步 |
 
 ---
 

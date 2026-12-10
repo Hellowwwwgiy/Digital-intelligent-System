@@ -96,12 +96,19 @@ class ChunkIndex:
         return len(chunks)
 
     def delete_material(self, material_id: int) -> None:
-        ids = self._ids_of_material(material_id)
-        if ids:
-            self.collection.delete(ids=ids)
+        self.drop_material_vectors(material_id)
         cur = self.sql.cursor()
         cur.execute("delete from chunks where material_id = %s", (material_id,))
         cur.close()
+
+    def drop_material_vectors(self, material_id: int) -> None:
+        """删除该资料在 collection 中的全部向量（chunks 行已不存在时也能清理）。"""
+        ids = self._ids_of_material(material_id)
+        if not ids:
+            rows = self.collection.get(where={"material_id": material_id})
+            ids = list(rows.get("ids") or [])
+        if ids:
+            self.collection.delete(ids=ids)
 
     def update_metadata(self, material_id: int, visibility: str | None = None, title: str | None = None) -> None:
         """资料标题或可见性变化时同步向量元数据，保证引用展示与检索权限一致。"""

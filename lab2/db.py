@@ -98,7 +98,8 @@ DDL = [
         course_id  int not null,
         student_id int not null,
         status     varchar(8) not null default 'active',
-        primary key (course_id, student_id)
+        primary key (course_id, student_id),
+        key idx_enrollments_student (student_id)
     )""",
     """create table materials (
         id         int primary key,
@@ -111,7 +112,9 @@ DDL = [
         file_type  varchar(16) not null,
         size_kb    int not null,
         content    string,
-        created_at timestamp default current_timestamp
+        created_at timestamp default current_timestamp,
+        key idx_materials_course_vis (course_id, visibility),
+        key idx_materials_owner (owner_id)
     )""",
     """create table chunks (
         id          varchar(64) primary key,
@@ -120,7 +123,9 @@ DDL = [
         owner_id    int not null,
         visibility  varchar(8) not null,
         chunk_index int not null,
-        content     string
+        content     string,
+        key idx_chunks_material (material_id),
+        key idx_chunks_course_vis (course_id, visibility)
     )""",
     """create table qa_logs (
         id         int primary key,
@@ -130,7 +135,8 @@ DDL = [
         answer     string,
         citations  json,
         backend    varchar(32),
-        created_at timestamp default current_timestamp
+        created_at timestamp default current_timestamp,
+        key idx_qa_logs_student (student_id)
     )""",
 ]
 

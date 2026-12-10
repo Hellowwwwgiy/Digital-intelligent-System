@@ -665,7 +665,7 @@ function renderAnswer(res) {
   $("#answerCites").innerHTML = res.used.map((h, i) => `
     <div class="cite"><b>[${i + 1}] ${esc(h.title)}</b>
       <span class="badge ${h.visibility}">${h.visibility}</span>
-      <span style="color:#8a94ad"> 距离 ${h.distance.toFixed(4)}</span></div>`).join("");
+      <span style="color:#8a94ad"> ${esc(h.course_code || "")} · ${esc(h.file_type || "")} · 上传者 ${esc(h.owner_name || "")} · 距离 ${h.distance.toFixed(4)}</span></div>`).join("");
 }
 
 async function loadHistory() {
