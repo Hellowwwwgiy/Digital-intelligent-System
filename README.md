@@ -37,6 +37,7 @@ conn = pymysql.connect(database="test", autocommit=True, charset="utf8mb4", **py
 ├── run_all.bat              # 一键运行三个实验（含虚拟环境初始化）
 ├── start_web.bat            # 启动课程平台 Web 前端
 ├── .env                     # LLM 配置（不入库，见 .gitignore）
+├── .env.example             # 配置模板，复制为 .env 后填写密钥
 ├── .gitignore
 ├── lab0/                    # 实验 0：环境配置与向量入门
 │   ├── common.py            # 数据目录、连接、打印工具
@@ -261,7 +262,11 @@ lab0  环境 + SQL/Collection CRUD + 向量检索与索引
 
 ## 八、LLM 配置
 
-工程根目录 `.env`（已加入 `.gitignore`）：
+工程根目录 `.env`（已加入 `.gitignore`）。新环境先复制模板再填密钥：
+
+```powershell
+Copy-Item .env.example .env
+```
 
 ```ini
 DEEPSEEK_API_KEY=sk-xxxxxxxx
