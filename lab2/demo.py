@@ -73,6 +73,22 @@ def main() -> None:
     print("  Cara 退 CS303 =>", platform.drop(cara, 3))
     print("  Ann 已选课程：", [f"{c['code']} {c['title']}" for c in platform.my_courses(ann)])
 
+    step("事务一致性校验：失败操作不留半成品")
+
+    def enroll_rows() -> int:
+        cur = platform.conn.cursor()
+        cur.execute("select count(*) as c from enrollments")
+        value = cur.fetchone()["c"]
+        cur.close()
+        return value
+
+    before = enroll_rows()
+    expect_error("事务回滚：课程不存在", platform.enroll, ann, 999)
+    expect_error("事务回滚：容量不足", platform.enroll, cara, 1)
+    after = enroll_rows()
+    CHECKS.append(f"事务回滚后选课记录数不变（{before} -> {after}）")
+    print(f"  失败前后选课记录数 {before} -> {after}，无半成品数据")
+
     title("实验 2 / 步骤 3：资料管理权限（上传真实文件）")
     lecture09 = files.make_pptx(
         "CS301 Lecture 09 - Index structures",

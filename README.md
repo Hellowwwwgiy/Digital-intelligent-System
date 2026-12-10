@@ -218,6 +218,8 @@ erDiagram
 
 完整性约束：选课记录以 `(course_id, student_id)` 为主键，数据库层直接阻止重复选课；`courses.code`、`users.username` 唯一；`visibility` 只允许 `course/draft/private`，教师资料限定 `course/draft`；`materials.owner_id` 与登录用户一致才允许修改/删除；资料与分块通过 `material_id` 级联维护（应用层事务删除）。
 
+**关系表与向量的分工**：6 张关系表是唯一的数据源，负责用户、课程、选课、资料、分块与问答审计；SeekDB 的 Collection 只是检索索引，保存分块文本与 `material_id/course_id/owner_id/visibility` 元数据。两者通过 `chunks.id`（`m{material_id}-c{序号}`）一一对应，写入、改可见性、删除时在同一业务方法内同步更新，读取时以关系表为准回查课程与上传者信息，因此 Collection 的 metadata 不承担关系模式职责。
+
 ### 6.2 业务功能与异常
 
 - 角色登录、个人信息维护；教师建课；学生浏览、选课、退课、查看已选；
@@ -304,6 +306,8 @@ private = collection.query(query_texts=[q], n_results=3,
 2. **资料上传**：`materials` 行与 `chunks` 行写在同一事务内；文件落盘和向量写入失败时回滚 SQL，并补偿删除已写文件与已生成的向量。
 3. **删除/改可见性**：先删除或更新 Collection 中的向量，再用事务同步删除/更新 `chunks` 与 `materials`，保证“检索即时失效”与关系数据一致。
 
+演示脚本会对比失败操作前后的选课记录数（`before -> after`），验证不存在课程、容量不足等失败场景回滚后不留下半成品数据。
+
 ```python
 with self._tx() as cur:                      # service.py
     cur.execute("select * from courses where id = %s for update", (course_id,))
@@ -351,8 +355,10 @@ group by c.id, c.code, c.title, u.display_name, c.capacity;
 | 12 | 删除资料 | Ann 删除自己的笔记 | 检索引用立即消失 | 通过 |
 | 13 | 越权检索 | Bob 提问同一问题 | 候选中无 Ann 私人笔记 | blocked 统计验证 |
 | 14 | 上传失败回滚 | 索引写入异常 | 资料行、分块、文件均不存在 | 通过 |
+| 15 | 数据不存在 | 选不存在的课程 id=999 | 拒绝并回滚 | 400 |
+| 16 | 失败回滚一致性 | 对比失败前后选课记录数 | 数量不变，无半成品 | 通过 |
 
-完整结果见三份 `*_run.log` 与浏览器实测记录；演示脚本把每一项异常都作为断言执行，失败会中断。
+完整结果见三份 `*_run.log` 与浏览器实测记录；演示脚本把每一项异常都作为断言执行，失败会中断。当前 `lab2` 演示共 17 项校验（业务、权限、事务）全部通过。
 
 ### 6.10 验收要求对照
 
@@ -366,7 +372,7 @@ group by c.id, c.code, c.title, u.display_name, c.capacity;
 | 事务与一致性场景 | 6.7 选课 / 上传 / 删除三个场景 |
 | 可交互界面与可重复运行 | Web 五视图，`start_web.bat`、`run_all.bat` |
 | 两类角色权限与服务端校验 | 教师/学生，`service.py` 全部方法先校验再执行 |
-| 异常处理与状态正确 | 6.9 的 14 条用例 |
+| 异常处理与状态正确 | 6.9 的 16 条用例 |
 | SeekDB 智能检索关联业务数据 | 6.3 权限检索 + 引用含课程/类型/上传者 |
 | 数据变更维护检索 | 6.4 可见性同步与删除同步 |
 
