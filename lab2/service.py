@@ -383,8 +383,13 @@ class Platform:
         cur.close()
         return rows
 
-    def stats(self, course_id: int) -> dict:
+    def stats(self, user: dict, course_id: int) -> dict:
         course = self._course(course_id)
+        if user["role"] == "teacher":
+            if not self._teacher_owns(course, user):
+                raise PlatformError("权限不足：教师只能查看自己负责课程的统计")
+        elif not self._is_enrolled(course_id, user["id"]):
+            raise PlatformError("权限不足：未选课学生不能查看该课程统计")
         cur = self.conn.cursor()
         cur.execute(
             "select visibility, count(*) as c from materials where course_id = %s group by visibility", (course_id,)

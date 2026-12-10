@@ -100,7 +100,7 @@ def update_profile(body: ProfileIn, user: dict = Depends(current_user)):
 
 # ------------------------------ 课程与选课 ------------------------------
 @app.get("/api/courses")
-def courses(keyword: str = ""):
+def courses(keyword: str = "", _: dict = Depends(current_user)):
     return run(platform.list_courses, keyword or None)
 
 
@@ -125,8 +125,8 @@ def my_courses(user: dict = Depends(current_user)):
 
 
 @app.get("/api/stats/{course_id}")
-def stats(course_id: int):
-    return run(platform.stats, course_id)
+def stats(course_id: int, user: dict = Depends(current_user)):
+    return run(platform.stats, user, course_id)
 
 
 # ------------------------------ 资料 ------------------------------

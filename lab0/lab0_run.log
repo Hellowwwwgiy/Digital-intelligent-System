@@ -17,7 +17,7 @@ pylibseekdb : 1.4.1.post2
 客户端类型  : Client(嵌入式)
 
 --- 当前 collection 列表 ---
-['lab2_chunks', 'lab0_docs', 'lab0_kb_cosine', 'lab0_kb_l2', 'lab1_rag_chunks']
+['lab2_chunks']
 
 ==============================================================================
 实验 0 / 步骤 3：原生 SQL 连通性与版本
@@ -26,7 +26,6 @@ pylibseekdb : 1.4.1.post2
 
 --- 已有数据库 ---
 information_schema
-lab0
 lab2
 mysql
 oceanbase
@@ -207,7 +206,7 @@ Outputs & filters:
   0 - output([lab0_vec4.id]), filter(nil), rowset=16
       access([lab0_vec4.id]), partitions(p0)
       is_index_back=true, is_global_index=false, 
-      range_key([lab0_vec4.__vid_1796296989636956], [lab0_vec4.__type_18_1796296989981187]), range(MIN,MIN ; MAX,MAX)always true
+      range_key([lab0_vec4.__vid_1796906961091362], [lab0_vec4.__type_18_1796906961393552]), range(MIN,MIN ; MAX,MAX)always true
 
 结论：不加 APPROXIMATE 是精确暴力检索（结果一定最优但代价随行数线性增长）；
       加 APPROXIMATE 后计划变为 VECTOR INDEX SCAN，由 HNSW 索引做近似最近邻。

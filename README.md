@@ -278,7 +278,7 @@ private = collection.query(query_texts=[q], n_results=3,
 - **RAG 问答**：答案 + 引用来源 + “权限过滤拦下 N 个块”标记，右侧问答历史；
 - **数据统计**：选课人数/容量、资料总数、分块数、可见性分布。
 
-接口（`lab2/web/app.py`）：`/api/login`、`/api/me`、`/api/courses`、`/api/courses/{id}/enroll|drop`、`/api/materials`、`/api/materials/{id}/download`、`/api/ask`、`/api/qa-history`、`/api/stats/{id}`。服务启动时重建 `lab2` 库并写入种子数据，嵌入式连接由全局锁串行访问。
+接口（`lab2/web/app.py`）：`/api/login`、`/api/me`、`/api/courses`、`/api/courses/{id}/enroll|drop`、`/api/materials`、`/api/materials/{id}/download`、`/api/ask`、`/api/qa-history`、`/api/stats/{id}`。除首页、登录和健康检查外，其余接口都要求 `Authorization: Bearer <token>`；课程列表、资料、问答、统计还会按角色与选课关系再次校验数据范围。服务启动时重建 `lab2` 库并写入种子数据，嵌入式连接由全局锁串行访问。
 
 下载接口会按角色再校验一次可见性：学生只能下载已选课程的公开资料与自己的私人资料，草稿与他人私人资料返回 400；教师只能下载自己课程的公开资料与草稿。文件字节保存在 `lab2/storage/`，下载时按真实 MIME 类型返回（`application/pdf`、PPTX/DOCX 的 Office 类型、`text/markdown` 等），内容与上传文件逐字节一致。
 
@@ -372,7 +372,7 @@ group by c.id, c.code, c.title, u.display_name, c.capacity;
 | 增删改查 + JOIN + 聚合 | 服务层 + `sql/queries.sql` 第 1~7 组 |
 | 索引设计与说明 | 6.6 索引表，`sql/queries.sql` 第 8 组 |
 | 事务与一致性场景 | 6.7 选课 / 上传 / 删除三个场景 |
-| 可交互界面与可重复运行 | Web 五视图，`start_web.bat`、`run_all.bat` |
+| 可交互界面与可重复运行 | Web（登录 + 课程与选课 / 课程资料 / RAG 问答 / 数据统计），`start_web.bat`、`run_all.bat` |
 | 两类角色权限与服务端校验 | 教师/学生，`service.py` 全部方法先校验再执行 |
 | 异常处理与状态正确 | 6.9 的 16 条用例 |
 | SeekDB 智能检索关联业务数据 | 6.3 权限检索 + 引用含课程/类型/上传者 |

@@ -131,7 +131,9 @@ prompt 预览（前 320 字符）：
 
 生成方式：llm(deepseek-chat)
 回答：
-  The knowledge base identifies three parameters that control index quality and cost: **M** (maximum number of neighbors per layer, default 16), **ef_construction** (candidate list size during insertion, default 200) [1], and **ef_search** (candidate list size at query time, default 64) [3]. Regarding recall, the context states that raising **ef_search** improves recall but increases latency [3]. It does not describe how M or ef_construction affect recall.
+  The knowledge base identifies three parameters that control index quality and cost: **M** (maximum number of neighbors per layer, default 16), **ef_construction** (candidate list size during insertion, default 200) [1], and **ef_search** (candidate list size at query time, default 64) [3].
+  
+  Regarding recall specifically, the context states that raising **ef_search** improves recall but increases latency [3]. It does not describe how M or ef_construction affect recall.
 
 --- 问题 2：What are the requirements for embedded deployment? ---
 检索到的上下文：
@@ -171,7 +173,7 @@ prompt 预览（前 320 字符）：
 
 生成方式：llm(deepseek-chat)
 回答：
-  Hybrid search helps with rare error codes because its keyword branch still finds exact term matches even if the embedding model has never seen them [1]. This works because hybrid search combines keyword matching with semantic similarity, fusing the sparse (exact term) and dense (semantic) ranked lists before returning the final top-k [2].
+  Hybrid search helps with rare error codes because its keyword branch can still find exact term matches even if the embedding model has never seen them [1]. This works because hybrid search combines keyword matching with semantic similarity, fusing the sparse (exact-term) and dense (semantic) ranked lists [2].
 
 --- 问题 4：What is the best recipe for pasta carbonara? ---
 检索到的上下文：

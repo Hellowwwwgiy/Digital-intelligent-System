@@ -187,7 +187,7 @@ def main() -> None:
         titles = ", ".join(r["title"] for r in rows) or "（无）"
         print(f"  {user['display_name']:<12} 可见 {len(rows)} 条（{scope}）: {titles}")
     step("CS301 统计")
-    print(" ", platform.stats(1))
+    print(" ", platform.stats(zhang, 1))
 
     title("实验 2 / 步骤 5：RAG 问答（权限内检索）")
     question = "Explain the difference between BCNF and 3NF using the lecture slides and my own notes."
@@ -253,7 +253,7 @@ def main() -> None:
         print(f"  #{row['id']} course={row['course_id']} backend={row['backend']} Q={row['question'][:60]}...")
         print(f"      citations={row['citations'][:120]}...")
 
-    stats = platform.stats(1)
+    stats = platform.stats(zhang, 1)
     print(f"CS301 选课 {stats['enrolled']}/{stats['capacity']}，资料 {stats['materials']} 份，"
           f"分块 {stats['chunks']} 个")
     print("权限边界：教师公开资料按选课状态可见，学生私人资料只对本人可见，草稿对所有人隐藏；")
