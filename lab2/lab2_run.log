@@ -41,6 +41,10 @@
 [异常拦截] 文件超限: 文件大小不合规：11264KB，上限 10240KB
 [异常拦截] 未选课学生上传资料: 权限不足：未选课学生不能上传该课程资料
 教师上传真实课件: material_id=7 《CS301 Lecture 09 - Index structures》 文件=CS301-Lecture-09.pptx 30KB chunks=2
+
+--- 上传失败回滚：索引写入异常时资料行、分块与文件都不保留 ---
+[异常拦截] 上传失败回滚: 资料上传失败，已回滚：事务执行失败，已回滚：模拟向量索引写入失败
+  失败前后 materials 行数 7 -> 7、storage 文件数 7 -> 7，无半成品数据
 学生上传真实笔记: material_id=8 文件=Ann-notes-exam-checklist.md visibility=private chunks=1
 [异常拦截] 学生修改可见性: 学生不能修改资料可见性
 [异常拦截] 学生删除他人资料: 权限不足：只能修改或删除自己上传的资料
@@ -73,9 +77,9 @@
 
   生成后端: llm(deepseek-chat)
   回答:
-    3NF allows a non-superkey determinant when the right side is a prime attribute, while BCNF has no such exception and requires every determinant to be a superkey [1][2]. Both of these sources are the student's own private notes, not teacher slides.
+    3NF allows a non-superkey determinant when the right side is a prime attribute, while BCNF has no such exception and requires every determinant to be a superkey [1][2]. Both of these sources are the student's own private notes, not teacher slides. The course lecture slide [3] adds that 3NF synthesis always yields a lossless and dependency-preserving decomposition, which is why textbooks synthesize 3NF first and check BCNF only when dependency preservation is not required [3] (teacher slide).
     
-    The only teacher slide in the context [3] is a course lecture on decomposition trade-offs; it states that 3NF synthesis always produces a lossless and dependency-preserving decomposition, and that textbooks first synthesize 3NF and then check BCNF only when dependency preservation is not required. It does not itself define the 3NF/BCNF difference, so the definition above comes solely from your notes [1][2].
+    Note: Your notes [1] also mention that the teacher's example loses the teacher-to-course dependency after the BCNF split, but the provided context does not include the original lecture slide for that example, so I can't verify or expand on it from the slides.
 
   引用来源:
     [1] Ann notes - BCNF vs 3NF one page summary（visibility=private）
@@ -101,7 +105,7 @@
   2. m5-c01   距离=0.4177 [使用] 《Ann notes - my 3NF vs BCNF summary》 visibility=private
   3. m8-c00   距离=0.4892 [使用] 《Ann notes - BCNF vs 3NF one page summary》 visibility=private
   本次检索共被权限规则挡掉 4 个块（他人私人资料 / 未发布草稿）
-  回答: BCNF decomposition does **not** always preserve functional dependencies. According to the student's own note [2], "3NF synthesis keeps it, BCNF decomposition may lose it." The student's other note [3] gives a concrete ex ...
+  回答: Yes — BCNF decomposition may lose functional dependencies, so it does not always preserve them.  - [1] (teacher slide, CS301 Lecture 07): BCNF requires every nontrivial FD X -> A to have X as a superkey, removing 3NF's p ...
   校验通过：Lecture 08（material_id=2）改为 draft 后不再进入学生候选集
 
 --- Ann 删除自己的私人笔记后，再问原问题 ---
@@ -132,5 +136,5 @@
 CS301 选课 2/2，资料 6 份，分块 12 个
 权限边界：教师公开资料按选课状态可见，学生私人资料只对本人可见，草稿对所有人隐藏；
 检索过滤在向量查询的 where 条件里完成，不依赖提示词，删除/改可见性即时生效。
-[SUMMARY] 业务与权限校验 17/17 通过 | RAG 引用 3 条（教师资料 1 条、本人资料 2 条）| 他人私人资料越权命中 0 | 可见性同步 2/2（转草稿、删除）
+[SUMMARY] 业务与权限校验 18/18 通过 | RAG 引用 3 条（教师资料 1 条、本人资料 2 条）| 他人私人资料越权命中 0 | 可见性同步 2/2（转草稿、删除）
 The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0, perfCores: 0

@@ -130,8 +130,8 @@ select id, name, cosine_distance(embedding, '[0.1,0.2,0.3,0.4]') as d from demo_
 
 ### 4.3 `03_vector_search.py`：语义检索与执行计划
 
-1. 15 条英文语料入库，问 “How to build a knowledge base QA system with vector search”，Top-3 命中 k2（0.5145）、k1（0.4623）、k4（0.3834）；
-2. 同一语料对比 `cosine` 与 `l2`：cosine 距离 0.4855、l2 距离 6.2049，排序不完全一致，说明度量选择会影响结果；
+1. 15 条英文语料入库，问 “How to build a knowledge base QA system with vector search”，Top-3 命中 k2（距离 0.4855）、k1（0.5377）、k4（0.6166）；
+2. 同一语料对比 `cosine` 与 `l2`：Top-3 排序一致（k2 → k1 → k4），但数值尺度不同（余弦距离 0.4855、L2 距离 6.2049），说明度量影响的是距离分布与阈值设定，选度量要和业务数据匹配；
 3. 元数据过滤、批量查询、阈值截断；
 4. **SQL 层向量检索**：建 HNSW 向量索引后，`order by cosine_distance(embedding, ?) approximate` 的执行计划为 `VECTOR INDEX SCAN`；去掉索引或 `approximate` 则是全表暴力扫描。
 
@@ -165,7 +165,7 @@ select id, name, cosine_distance(embedding, '[0.1,0.2,0.3,0.4]') as d from demo_
 
 - 5 篇文档（685–780 字符）在 `size=300/overlap=60` 下切出 16 块；参数对比：`size=200` → 25 块、`size=500` → 12 块，块越小定位越准但上下文越碎；
 - 问 HNSW 参数时 Top-3 全部来自同一篇课件（0.5542 / 0.5763 / 0.7109），说明语义检索能聚合同主题内容；
-- 无关问题 “pasta carbonara” 最近距离 0.8618 > 0.75，直接拒答，不调用大模型——**阈值是防止幻觉的第一道闸**；
+- 无关问题 “pasta carbonara” 最近距离 0.8886 > 0.75，直接拒答，不调用大模型——**阈值是防止幻觉的第一道闸**；
 - 4 个问题中 3 个生成带引用答案、1 个按阈值拒答。
 
 ### 5.4 两个工程细节
@@ -337,7 +337,7 @@ left join enrollments e on e.course_id = c.id and e.status = 'active'
 group by c.id, c.code, c.title, u.display_name, c.capacity;
 ```
 
-聚合统计（每门课的可见性分布与容量余量）实测结果：CS301 公开资料 2、草稿 1、私人 3，选课 2/2 余量 0；CS302 选课 1/30 余量 29。
+聚合统计（每门课的可见性分布与容量余量）在种子数据上的结果：CS301 公开资料 2、草稿 1、私人 2，选课 2/2 余量 0；CS302 选课 1/30 余量 29；演示脚本再上传一份课件后 CS301 的公开资料变为 3 份。
 
 ### 6.9 测试用例与结果
 
@@ -360,7 +360,7 @@ group by c.id, c.code, c.title, u.display_name, c.capacity;
 | 15 | 数据不存在 | 选不存在的课程 id=999 | 拒绝并回滚 | 400 |
 | 16 | 失败回滚一致性 | 对比失败前后选课记录数 | 数量不变，无半成品 | 通过 |
 
-完整结果见三份 `*_run.log` 与浏览器实测记录；演示脚本把每一项异常都作为断言执行，失败会中断。当前 `lab2` 演示共 17 项校验（业务、权限、事务）全部通过。
+完整结果见三份 `*_run.log` 与浏览器实测记录；演示脚本把每一项异常都作为断言执行，失败会中断。当前 `lab2` 演示共 18 项校验（业务、权限、事务）全部通过。
 
 ### 6.10 验收要求对照
 

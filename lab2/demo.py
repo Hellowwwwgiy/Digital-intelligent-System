@@ -141,6 +141,40 @@ def main() -> None:
     print(f"教师上传真实课件: material_id={new_material['id']} 《{new_material['title']}》 "
           f"文件={new_material['file_name']} {new_material['size_kb']}KB chunks={new_material['chunks']}")
 
+    step("上传失败回滚：索引写入异常时资料行、分块与文件都不保留")
+
+    def material_rows() -> int:
+        cur = platform.conn.cursor()
+        cur.execute("select count(*) as c from materials")
+        value = cur.fetchone()["c"]
+        cur.close()
+        return value
+
+    rows_before = material_rows()
+    files_before = len(list(files.STORAGE_DIR.iterdir()))
+    original_add = platform.index.add_material
+
+    def broken_add(_material: dict) -> int:
+        raise RuntimeError("模拟向量索引写入失败")
+
+    platform.index.add_material = broken_add
+    try:
+        expect_error(
+            "上传失败回滚",
+            platform.upload_material,
+            zhang,
+            course_id=1,
+            filename="CS301-Lecture-10.pptx",
+            data=lecture09,
+        )
+    finally:
+        platform.index.add_material = original_add
+    rows_after = material_rows()
+    files_after = len(list(files.STORAGE_DIR.iterdir()))
+    assert (rows_before, files_before) == (rows_after, files_after), "上传失败留下了半成品数据"
+    print(f"  失败前后 materials 行数 {rows_before} -> {rows_after}、storage 文件数 "
+          f"{files_before} -> {files_after}，无半成品数据")
+
     ann_note = platform.upload_material(
         ann,
         course_id=1,
