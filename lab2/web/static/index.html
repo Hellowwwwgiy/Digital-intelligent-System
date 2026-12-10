@@ -1,0 +1,751 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>课程管理与学习平台</title>
+<style>
+  :root {
+    --bg: #f4f6fb;
+    --card: #ffffff;
+    --ink: #1b2233;
+    --muted: #6b7690;
+    --line: #e4e9f2;
+    --brand: #4c5fd5;
+    --brand-soft: #eef1ff;
+    --ok: #1f9d6b;
+    --warn: #d97706;
+    --danger: #d84a4a;
+    --radius: 14px;
+    --shadow: 0 8px 24px rgba(24, 38, 76, .07);
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--ink);
+    font: 14px/1.6 "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  }
+  button { font: inherit; cursor: pointer; border: none; border-radius: 9px; padding: 8px 14px; transition: .15s; }
+  button:disabled { opacity: .55; cursor: not-allowed; }
+  input, select, textarea {
+    font: inherit; color: inherit; background: #fff; border: 1px solid var(--line);
+    border-radius: 9px; padding: 8px 11px; width: 100%; outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+  textarea { resize: vertical; min-height: 90px; }
+
+  /* ---------------- 登录 ---------------- */
+  #login {
+    min-height: 100vh; display: grid; place-items: center; padding: 24px;
+    background: radial-gradient(1200px 600px at 20% -10%, #dfe6ff, transparent),
+                radial-gradient(900px 500px at 110% 10%, #d9f2ea, transparent), var(--bg);
+  }
+  .login-card {
+    width: min(430px, 100%); background: var(--card); border-radius: 18px;
+    padding: 34px 32px; box-shadow: var(--shadow); border: 1px solid var(--line);
+  }
+  .login-card h1 { margin: 0 0 6px; font-size: 22px; }
+  .login-card p { margin: 0 0 22px; color: var(--muted); font-size: 13px; }
+  .field { margin-bottom: 14px; }
+  .field label { display: block; font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+  .btn-primary { background: var(--brand); color: #fff; width: 100%; padding: 11px; }
+  .btn-primary:hover { background: #3f4fbb; }
+  .demo-users { margin-top: 20px; border-top: 1px dashed var(--line); padding-top: 14px; }
+  .demo-users span { font-size: 12px; color: var(--muted); }
+  .chip {
+    display: inline-block; margin: 6px 6px 0 0; padding: 4px 10px; font-size: 12px;
+    background: var(--brand-soft); color: var(--brand); border-radius: 999px; cursor: pointer;
+  }
+
+  /* ---------------- 主体布局 ---------------- */
+  #app { display: none; min-height: 100vh; }
+  header.topbar {
+    display: flex; align-items: center; gap: 16px; padding: 14px 26px;
+    background: #fff; border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 20;
+  }
+  .brand { font-weight: 700; font-size: 16px; letter-spacing: .3px; }
+  .brand small { display: block; font-weight: 400; font-size: 11px; color: var(--muted); letter-spacing: 0; }
+  .topbar .spacer { flex: 1; }
+  .userchip { display: flex; align-items: center; gap: 8px; font-size: 13px; }
+  .avatar {
+    width: 30px; height: 30px; border-radius: 50%; background: var(--brand-soft); color: var(--brand);
+    display: grid; place-items: center; font-weight: 700; font-size: 12px;
+  }
+  .role { font-size: 11px; padding: 2px 8px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); }
+  .role.teacher { background: #fff4e5; color: var(--warn); }
+  .btn-ghost { background: transparent; color: var(--muted); border: 1px solid var(--line); }
+  .btn-ghost:hover { color: var(--ink); border-color: #c9d2e4; }
+
+  .layout { display: grid; grid-template-columns: 190px 1fr; gap: 22px; padding: 22px 26px 40px; max-width: 1240px; margin: 0 auto; }
+  nav.side { display: flex; flex-direction: column; gap: 6px; position: sticky; top: 84px; align-self: start; }
+  nav.side button {
+    text-align: left; background: transparent; color: var(--muted); padding: 10px 14px; border-radius: 10px;
+  }
+  nav.side button:hover { background: #eaeefa; color: var(--ink); }
+  nav.side button.active { background: #fff; color: var(--brand); box-shadow: var(--shadow); font-weight: 600; }
+
+  .panel { display: none; }
+  .panel.active { display: block; animation: fade .18s ease-out; }
+  @keyframes fade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  .panel-head { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+  .panel-head h2 { margin: 0; font-size: 18px; }
+  .panel-head .sub { color: var(--muted); font-size: 12px; }
+  .panel-head .spacer { flex: 1; }
+
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: var(--shadow); }
+  .courses { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px; }
+  .course { padding: 18px; display: flex; flex-direction: column; gap: 10px; }
+  .course h3 { margin: 0; font-size: 15px; }
+  .course .code { font-size: 12px; color: var(--brand); font-weight: 700; letter-spacing: .5px; }
+  .course .desc { color: var(--muted); font-size: 12px; min-height: 34px; }
+  .course .meta { display: flex; justify-content: space-between; font-size: 12px; color: var(--muted); }
+  .bar { height: 6px; border-radius: 99px; background: #edf1f9; overflow: hidden; }
+  .bar > i { display: block; height: 100%; background: linear-gradient(90deg, #6f7ff0, #4c5fd5); }
+  .bar.full > i { background: linear-gradient(90deg, #f0a35e, #e07b3c); }
+  .course .actions { display: flex; gap: 8px; margin-top: 4px; }
+  .btn-sm { padding: 6px 12px; font-size: 12px; }
+  .btn-brand { background: var(--brand); color: #fff; }
+  .btn-brand:hover { background: #3f4fbb; }
+  .btn-line { background: #fff; border: 1px solid var(--line); color: var(--ink); }
+  .btn-line:hover { border-color: var(--brand); color: var(--brand); }
+  .btn-danger { background: #fdecec; color: var(--danger); }
+  .btn-danger:hover { background: #f9d9d9; }
+
+  table { width: 100%; border-collapse: collapse; }
+  table th, table td { text-align: left; padding: 11px 12px; border-bottom: 1px solid var(--line); font-size: 13px; vertical-align: top; }
+  table th { color: var(--muted); font-weight: 600; font-size: 12px; background: #fafbfe; }
+  table tr:last-child td { border-bottom: none; }
+  .badge { display: inline-block; font-size: 11px; padding: 2px 8px; border-radius: 999px; }
+  .badge.course { background: #e9f7f0; color: var(--ok); }
+  .badge.draft { background: #fff4e5; color: var(--warn); }
+  .badge.private { background: #eef1ff; color: var(--brand); }
+
+  .grid2 { display: grid; grid-template-columns: 1.1fr .9fr; gap: 16px; align-items: start; }
+  @media (max-width: 900px) { .layout { grid-template-columns: 1fr; } .grid2 { grid-template-columns: 1fr; } nav.side { flex-direction: row; overflow-x: auto; position: static; } }
+
+  .form-card { padding: 18px; }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .form-row.three { grid-template-columns: 1fr 1fr 1fr; }
+  .toolbar { display: flex; gap: 10px; margin-bottom: 14px; flex-wrap: wrap; }
+  .toolbar input, .toolbar select { width: auto; min-width: 160px; }
+
+  .answer { padding: 18px; white-space: pre-wrap; word-break: break-word; }
+  .answer .head { display: flex; gap: 8px; align-items: center; margin-bottom: 10px; flex-wrap: wrap; }
+  .pill { font-size: 11px; padding: 2px 9px; border-radius: 999px; background: var(--brand-soft); color: var(--brand); }
+  .pill.warn { background: #fff4e5; color: var(--warn); }
+  .cite { border-left: 3px solid var(--brand); padding: 8px 12px; margin: 8px 0; background: #fafbff; border-radius: 0 8px 8px 0; font-size: 12px; }
+  .cite b { font-weight: 600; }
+  .empty { padding: 30px; text-align: center; color: var(--muted); font-size: 13px; }
+
+  .stat-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 14px; }
+  .stat { padding: 18px; }
+  .stat .label { font-size: 12px; color: var(--muted); }
+  .stat .value { font-size: 26px; font-weight: 700; margin-top: 6px; }
+  .stat .value small { font-size: 13px; color: var(--muted); font-weight: 400; }
+
+  /* ---------------- 弹窗 / 提示 ---------------- */
+  .mask { position: fixed; inset: 0; background: rgba(20, 28, 48, .38); display: none; place-items: center; z-index: 50; padding: 20px; }
+  .mask.open { display: grid; }
+  .modal { width: min(560px, 100%); background: #fff; border-radius: 16px; padding: 22px; box-shadow: 0 24px 60px rgba(10, 20, 40, .3); max-height: 88vh; overflow: auto; }
+  .modal h3 { margin: 0 0 16px; font-size: 16px; }
+  .modal .foot { display: flex; justify-content: flex-end; gap: 10px; margin-top: 18px; }
+  .confirm-box { background: #fafbff; border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+  .confirm-title { font-size: 15px; font-weight: 600; margin-bottom: 10px; }
+  .confirm-row { display: flex; justify-content: space-between; font-size: 13px; padding: 4px 0; color: var(--muted); }
+  .confirm-row b { color: var(--ink); font-weight: 600; }
+  .confirm-hint { margin: 12px 0 0; font-size: 12px; color: var(--muted); }
+  #toast { position: fixed; right: 22px; bottom: 22px; display: flex; flex-direction: column; gap: 8px; z-index: 90; }
+  .toast {
+    background: #1f2740; color: #fff; padding: 10px 16px; border-radius: 10px; font-size: 13px;
+    box-shadow: var(--shadow); animation: fade .2s ease-out; max-width: 360px;
+  }
+  .toast.error { background: #b83b3b; }
+  .toast.ok { background: #1f7a55; }
+</style>
+</head>
+<body>
+
+<!-- ============ 登录 ============ -->
+<div id="login">
+  <div class="login-card">
+    <h1>课程管理与学习平台</h1>
+    <p>SeekDB 向量检索 + 权限隔离的课程 RAG 问答</p>
+    <div class="field">
+      <label>用户名</label>
+      <input id="username" placeholder="如 s_ann" autocomplete="username" />
+    </div>
+    <div class="field">
+      <label>密码</label>
+      <input id="password" type="password" placeholder="密码" autocomplete="current-password" />
+    </div>
+    <button class="btn-primary" id="loginBtn">登 录</button>
+    <div class="demo-users">
+      <span>演示账号（点击填充）：</span><br />
+      <span class="chip" data-u="s_ann" data-p="ann">学生 Ann</span>
+      <span class="chip" data-u="s_bob" data-p="bob">学生 Bob</span>
+      <span class="chip" data-u="s_cara" data-p="cara">学生 Cara</span>
+      <span class="chip" data-u="t_zhang" data-p="zhang">教师 Zhang</span>
+      <span class="chip" data-u="t_li" data-p="li">教师 Li</span>
+    </div>
+  </div>
+</div>
+
+<!-- ============ 主界面 ============ -->
+<div id="app">
+  <header class="topbar">
+    <div class="brand">课程管理与学习平台<small>Course Platform · SeekDB RAG</small></div>
+    <div class="spacer"></div>
+    <div class="userchip">
+      <div class="avatar" id="avatar">A</div>
+      <div><div id="userName">-</div><span class="role" id="userRole">-</span></div>
+    </div>
+    <button class="btn-ghost btn-sm" id="logoutBtn">退出</button>
+  </header>
+
+  <div class="layout">
+    <nav class="side">
+      <button data-panel="courses" class="active">课程与选课</button>
+      <button data-panel="materials">课程资料</button>
+      <button data-panel="qa">RAG 问答</button>
+      <button data-panel="stats">数据统计</button>
+    </nav>
+
+    <main>
+      <!-- 课程 -->
+      <section class="panel active" id="panel-courses">
+        <div class="panel-head">
+          <h2>课程与选课</h2>
+          <div class="spacer"></div>
+          <input id="courseKeyword" placeholder="搜索课程编号或名称" style="width:220px" />
+          <button class="btn-line btn-sm" id="searchCourseBtn">查询</button>
+          <button class="btn-brand btn-sm" id="newCourseBtn" style="display:none">新建课程</button>
+        </div>
+        <div class="courses" id="courseList"></div>
+      </section>
+
+      <!-- 资料 -->
+      <section class="panel" id="panel-materials">
+        <div class="panel-head">
+          <h2>课程资料</h2>
+          <div class="spacer"></div>
+          <input id="materialKeyword" placeholder="按标题搜索" style="width:180px" />
+          <select id="materialCourse" style="width:190px"></select>
+          <button class="btn-line btn-sm" id="searchMaterialBtn">查询</button>
+          <button class="btn-brand btn-sm" id="uploadBtn">上传资料</button>
+        </div>
+        <div class="card" style="overflow:hidden">
+          <table>
+            <thead>
+              <tr><th>ID</th><th>标题</th><th>课程</th><th>类型</th><th>大小</th><th>可见性</th><th>上传者</th><th style="width:150px">操作</th></tr>
+            </thead>
+            <tbody id="materialRows"></tbody>
+          </table>
+          <div class="empty" id="materialEmpty" style="display:none">暂无可见资料</div>
+        </div>
+      </section>
+
+      <!-- 问答 -->
+      <section class="panel" id="panel-qa">
+        <div class="panel-head">
+          <h2>RAG 课程问答</h2>
+          <div class="spacer"></div>
+          <select id="qaCourse" style="width:220px"></select>
+        </div>
+        <div class="grid2">
+          <div class="card form-card">
+            <div class="field">
+              <label>你的问题（会同时检索教师课件和你自己的笔记）</label>
+              <textarea id="question" placeholder="例如：Explain the difference between BCNF and 3NF using the lecture slides and my own notes."></textarea>
+            </div>
+            <button class="btn-brand" id="askBtn" style="width:100%">提问</button>
+            <div class="empty" id="answerEmpty">提问后会显示答案与引用来源</div>
+            <div id="answerBox" style="display:none">
+              <div class="answer">
+                <div class="head" id="answerHead"></div>
+                <div id="answerText"></div>
+                <div id="answerCites"></div>
+              </div>
+            </div>
+          </div>
+          <div class="card" style="overflow:hidden">
+            <table>
+              <thead><tr><th>#</th><th>问题</th><th>后端</th><th>引用数</th></tr></thead>
+              <tbody id="historyRows"></tbody>
+            </table>
+            <div class="empty" id="historyEmpty">暂无问答记录</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 统计 -->
+      <section class="panel" id="panel-stats">
+        <div class="panel-head">
+          <h2>数据统计</h2>
+          <div class="spacer"></div>
+          <select id="statsCourse" style="width:220px"></select>
+          <button class="btn-line btn-sm" id="refreshStatsBtn">刷新</button>
+        </div>
+        <div class="stat-grid" id="statGrid"></div>
+        <div class="card" style="margin-top:16px;padding:18px">
+          <div style="font-size:13px;color:#6b7690;margin-bottom:10px">资料可见性分布</div>
+          <div id="visibilityBox"></div>
+        </div>
+      </section>
+    </main>
+  </div>
+</div>
+
+<!-- ============ 弹窗 ============ -->
+<div class="mask" id="modalMask">
+  <div class="modal" id="modalBody"></div>
+</div>
+<div id="toast"></div>
+
+<script>
+const state = { token: localStorage.getItem("token") || "", user: null, myCourses: [], courses: [] };
+
+/* ------------------------------ 基础工具 ------------------------------ */
+const $ = (sel) => document.querySelector(sel);
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+function toast(msg, type = "") {
+  const el = document.createElement("div");
+  el.className = "toast " + type;
+  el.textContent = msg;
+  $("#toast").appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+
+async function api(path, options = {}) {
+  const headers = { "Content-Type": "application/json", ...(options.headers || {}) };
+  if (state.token) headers.Authorization = "Bearer " + state.token;
+  const res = await fetch(path, { ...options, headers });
+  if (res.status === 401) { logout(); throw new Error("登录已失效"); }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.detail || "请求失败");
+  return data;
+}
+
+/* ------------------------------ 登录 / 退出 ------------------------------ */
+document.querySelectorAll(".chip").forEach((chip) => {
+  chip.onclick = () => { $("#username").value = chip.dataset.u; $("#password").value = chip.dataset.p; };
+});
+
+$("#loginBtn").onclick = async () => {
+  const username = $("#username").value.trim();
+  const password = $("#password").value;
+  if (!username || !password) return toast("请输入用户名和密码", "error");
+  try {
+    const data = await api("/api/login", { method: "POST", body: JSON.stringify({ username, password }) });
+    state.token = data.token;
+    localStorage.setItem("token", data.token);
+    await boot(data.user);
+  } catch (e) { toast(e.message, "error"); }
+};
+
+$("#password").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#loginBtn").click(); });
+
+function logout() {
+  if (state.token) api("/api/logout", { method: "POST" }).catch(() => {});
+  state.token = ""; state.user = null;
+  localStorage.removeItem("token");
+  $("#app").style.display = "none";
+  $("#login").style.display = "grid";
+}
+
+$("#logoutBtn").onclick = logout;
+
+/* ------------------------------ 启动 ------------------------------ */
+async function boot(user) {
+  state.user = user;
+  $("#login").style.display = "none";
+  $("#app").style.display = "block";
+  $("#avatar").textContent = (user.display_name || "U").trim().charAt(0).toUpperCase();
+  $("#userName").textContent = user.display_name;
+  $("#userRole").textContent = user.role === "teacher" ? "教师" : "学生";
+  $("#userRole").className = "role " + user.role;
+  $("#newCourseBtn").style.display = user.role === "teacher" ? "" : "none";
+
+  await loadMyCourses();
+  await loadCourses();
+  fillCourseSelects();
+  await loadMaterials();
+  await loadHistory();
+  await loadStats();
+}
+
+/* ------------------------------ 课程 ------------------------------ */
+async function loadCourses(keyword = "") {
+  const list = await api("/api/courses" + (keyword ? "?keyword=" + encodeURIComponent(keyword) : ""));
+  state.courses = list;
+  const mine = new Set(state.myCourses.map((c) => c.id));
+  $("#courseList").innerHTML = list.map((c) => {
+    const pct = Math.min(100, Math.round((c.enrolled / c.capacity) * 100));
+    const full = c.enrolled >= c.capacity;
+    let action = "";
+    if (state.user.role === "student") {
+      action = mine.has(c.id)
+        ? `<button class="btn-line btn-sm" onclick="confirmDrop(${c.id})">退课</button>`
+        : `<button class="btn-brand btn-sm" onclick="confirmEnroll(${c.id})" ${full ? "disabled" : ""}>${full ? "已满" : "选课"}</button>`;
+    } else {
+      action = `<button class="btn-line btn-sm" onclick="focusMaterials(${c.id})">查看资料</button>`;
+    }
+    return `<div class="card course">
+      <div class="code">${esc(c.code)}</div>
+      <h3>${esc(c.title)}</h3>
+      <div class="desc">${esc(c.description || "（暂无课程简介）")}</div>
+      <div class="meta"><span>教师：${esc(c.teacher_name)}</span><span>${c.enrolled}/${c.capacity} 人</span></div>
+      <div class="bar ${full ? "full" : ""}"><i style="width:${pct}%"></i></div>
+      <div class="actions">${action}</div>
+    </div>`;
+  }).join("") || `<div class="empty">没有匹配的课程</div>`;
+}
+
+async function loadMyCourses() {
+  if (state.user.role !== "student") { state.myCourses = []; return; }
+  state.myCourses = await api("/api/my/courses");
+}
+
+async function enrollCourse(id) {
+  try { await api(`/api/courses/${id}/enroll`, { method: "POST" }); toast("选课成功", "ok"); }
+  catch (e) { toast(e.message, "error"); }
+  await refreshAll();
+}
+
+async function dropCourse(id) {
+  try { await api(`/api/courses/${id}/drop`, { method: "POST" }); toast("已退课", "ok"); }
+  catch (e) { toast(e.message, "error"); }
+  await refreshAll();
+}
+
+/* 选课/退课前先确认，避免误点 */
+function confirmEnroll(id) {
+  const c = state.courses.find((item) => item.id === id);
+  if (!c) return;
+  const left = Math.max(0, c.capacity - c.enrolled);
+  openModal(`
+    <h3>确认选课</h3>
+    <div class="confirm-box">
+      <div class="confirm-title">${esc(c.code)} ${esc(c.title)}</div>
+      <div class="confirm-row"><span>授课教师</span><b>${esc(c.teacher_name)}</b></div>
+      <div class="confirm-row"><span>已选 / 容量</span><b>${c.enrolled} / ${c.capacity} 人</b></div>
+      <div class="confirm-row"><span>剩余名额</span><b>${left} 人</b></div>
+    </div>
+    <p class="confirm-hint">确认后将占用一个名额，可在“退课”中撤销。</p>
+    <div class="foot"><button class="btn-line" onclick="closeModal()">取消</button>
+      <button class="btn-brand" id="confirmYes">确认选课</button></div>
+  `, () => {
+    $("#confirmYes").onclick = async () => {
+      $("#confirmYes").disabled = true;
+      closeModal();
+      await enrollCourse(id);
+    };
+  });
+}
+
+function confirmDrop(id) {
+  const c = state.courses.find((item) => item.id === id);
+  if (!c) return;
+  openModal(`
+    <h3>确认退课</h3>
+    <div class="confirm-box">
+      <div class="confirm-title">${esc(c.code)} ${esc(c.title)}</div>
+      <div class="confirm-row"><span>授课教师</span><b>${esc(c.teacher_name)}</b></div>
+      <div class="confirm-row"><span>当前已选</span><b>${c.enrolled} / ${c.capacity} 人</b></div>
+    </div>
+    <p class="confirm-hint">退课后该课程的教师资料与问答将不再对你可见。</p>
+    <div class="foot"><button class="btn-line" onclick="closeModal()">取消</button>
+      <button class="btn-danger" id="confirmYes">确认退课</button></div>
+  `, () => {
+    $("#confirmYes").onclick = async () => {
+      $("#confirmYes").disabled = true;
+      closeModal();
+      await dropCourse(id);
+    };
+  });
+}
+
+$("#searchCourseBtn").onclick = () => loadCourses($("#courseKeyword").value.trim());
+$("#courseKeyword").addEventListener("keydown", (e) => { if (e.key === "Enter") $("#searchCourseBtn").click(); });
+
+$("#newCourseBtn").onclick = () => openModal(`
+  <h3>新建课程</h3>
+  <div class="form-row">
+    <div class="field"><label>课程编号</label><input id="mCode" placeholder="如 CS304" /></div>
+    <div class="field"><label>容量</label><input id="mCap" type="number" value="30" min="1" /></div>
+  </div>
+  <div class="field"><label>课程名称</label><input id="mTitle" placeholder="如 Operating Systems" /></div>
+  <div class="field"><label>课程简介</label><textarea id="mDesc" placeholder="一句话介绍"></textarea></div>
+  <div class="foot"><button class="btn-line" onclick="closeModal()">取消</button><button class="btn-brand" id="mSave">创建</button></div>
+`, () => {
+  $("#mSave").onclick = async () => {
+    try {
+      await api("/api/courses", { method: "POST", body: JSON.stringify({
+        code: $("#mCode").value.trim(), title: $("#mTitle").value.trim(),
+        capacity: Number($("#mCap").value), description: $("#mDesc").value.trim(),
+      }) });
+      closeModal(); toast("课程已创建", "ok"); await refreshAll();
+    } catch (e) { toast(e.message, "error"); }
+  };
+});
+
+function focusMaterials(courseId) {
+  switchPanel("materials");
+  $("#materialCourse").value = String(courseId);
+  loadMaterials();
+}
+
+/* ------------------------------ 资料 ------------------------------ */
+function fillCourseSelects() {
+  const options = state.courses.map((c) => `<option value="${c.id}">${esc(c.code)} ${esc(c.title)}</option>`).join("");
+  ["#materialCourse", "#qaCourse", "#statsCourse"].forEach((sel) => {
+    const keep = $(sel).value;
+    $(sel).innerHTML = (sel === "#qaCourse" ? "" : `<option value="">全部课程</option>`) + options;
+    if (keep) $(sel).value = keep;
+  });
+  if (state.user.role === "student") {
+    const mine = state.myCourses.map((c) => `<option value="${c.id}">${esc(c.code)} ${esc(c.title)}</option>`).join("");
+    $("#qaCourse").innerHTML = mine || `<option value="">（先选课才能问答）</option>`;
+    $("#askBtn").disabled = false;
+    $("#askBtn").textContent = "提问";
+    $("#question").placeholder = "例如：Explain the difference between BCNF and 3NF using the lecture slides and my own notes.";
+  } else {
+    // 问答是学生功能，教师账号只读
+    $("#qaCourse").innerHTML = `<option value="">教师账号不参与问答</option>`;
+    $("#askBtn").disabled = true;
+    $("#askBtn").textContent = "仅学生可提问";
+    $("#question").placeholder = "RAG 问答为学生功能，请用学生账号体验";
+  }
+}
+
+async function loadMaterials() {
+  const params = new URLSearchParams();
+  const kw = $("#materialKeyword").value.trim();
+  const cid = $("#materialCourse").value;
+  if (kw) params.set("keyword", kw);
+  if (cid) params.set("course_id", cid);
+  const rows = await api("/api/materials" + (params.toString() ? "?" + params : ""));
+  $("#materialEmpty").style.display = rows.length ? "none" : "block";
+  $("#materialRows").innerHTML = rows.map((m) => {
+    const canEdit = m.owner_id === state.user.id;
+    const ops = [`<button class="btn-line btn-sm" onclick="downloadMaterial(${m.id})">下载</button>`];
+    if (canEdit) {
+      if (state.user.role === "teacher" && m.visibility !== "private") {
+        ops.push(`<button class="btn-line btn-sm" onclick="toggleVisibility(${m.id}, '${m.visibility === "course" ? "draft" : "course"}')">${m.visibility === "course" ? "转草稿" : "发布"}</button>`);
+      }
+      ops.push(`<button class="btn-danger btn-sm" onclick="removeMaterial(${m.id})">删除</button>`);
+    }
+    return `<tr>
+      <td>${m.id}</td>
+      <td>${esc(m.title)}</td>
+      <td>${esc(m.course_code || m.course_id)}</td>
+      <td>${esc(m.file_type)}</td>
+      <td>${m.size_kb} KB</td>
+      <td><span class="badge ${m.visibility}">${m.visibility}</span></td>
+      <td>${esc(m.owner)}</td>
+      <td>${ops.join(" ") || '<span style="color:#9aa4bb">只读</span>'}</td>
+    </tr>`;
+  }).join("");
+}
+
+$("#searchMaterialBtn").onclick = loadMaterials;
+$("#materialKeyword").addEventListener("keydown", (e) => { if (e.key === "Enter") loadMaterials(); });
+$("#materialCourse").onchange = loadMaterials;
+
+$("#uploadBtn").onclick = () => {
+  const isTeacher = state.user.role === "teacher";
+  const courseOptions = (isTeacher ? state.courses : state.myCourses)
+    .map((c) => `<option value="${c.id}">${esc(c.code)} ${esc(c.title)}</option>`).join("");
+  openModal(`
+    <h3>上传资料文件</h3>
+    <div class="field"><label>所属课程</label><select id="uCourse">${courseOptions}</select></div>
+    <div class="field"><label>选择文件（pdf / pptx / docx / txt / md，单个不超过 10MB）</label>
+      <input id="uFile" type="file" accept=".pdf,.pptx,.docx,.txt,.md" /></div>
+    <div class="field"><label>标题（可选，默认取文件名）</label><input id="uTitle" placeholder="如 CS301 Lecture 10 - Transactions" /></div>
+    ${isTeacher
+      ? '<div class="field"><label>可见性</label><select id="uVisibility"><option value="course">course（学生可见）</option><option value="draft">draft（草稿）</option></select></div>'
+      : '<div class="field"><label>可见性</label><input value="private（仅本人）" disabled /></div>'}
+    <p class="confirm-hint">系统会解析文件正文并自动切块，用于课程 RAG 检索。</p>
+    <div class="foot"><button class="btn-line" onclick="closeModal()">取消</button><button class="btn-brand" id="uSave">上传</button></div>
+  `, () => {
+    $("#uSave").onclick = async () => {
+      const input = $("#uFile");
+      if (!input.files || !input.files.length) return toast("请选择要上传的文件", "error");
+      const form = new FormData();
+      form.append("file", input.files[0]);
+      form.append("course_id", $("#uCourse").value);
+      form.append("title", $("#uTitle").value.trim());
+      if (isTeacher) form.append("visibility", $("#uVisibility").value);
+      const btn = $("#uSave");
+      btn.disabled = true; btn.textContent = "上传中…";
+      try {
+        const res = await fetch("/api/materials", {
+          method: "POST",
+          headers: { Authorization: "Bearer " + state.token },
+          body: form,
+        });
+        if (res.status === 401) { logout(); throw new Error("登录已失效"); }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) throw new Error(data.detail || "上传失败");
+        closeModal();
+        toast(`已上传 ${data.file_name}，解析出 ${data.chunks} 个分块`, "ok");
+        await refreshAll();
+      } catch (e) {
+        toast(e.message, "error");
+        btn.disabled = false; btn.textContent = "上传";
+      }
+    };
+  });
+};
+
+async function toggleVisibility(id, visibility) {
+  try {
+    await api(`/api/materials/${id}`, { method: "PATCH", body: JSON.stringify({ visibility }) });
+    toast("可见性已更新，检索立即生效", "ok");
+    await refreshAll();
+  } catch (e) { toast(e.message, "error"); }
+}
+
+async function removeMaterial(id) {
+  if (!confirm("确认删除这份资料？删除后不会再被检索到。")) return;
+  try { await api(`/api/materials/${id}`, { method: "DELETE" }); toast("已删除", "ok"); await refreshAll(); }
+  catch (e) { toast(e.message, "error"); }
+}
+
+/* 下载：带 token 请求，浏览器保存为 <标题>.<类型> */
+async function downloadMaterial(id) {
+  try {
+    const res = await fetch(`/api/materials/${id}/download`, {
+      headers: { Authorization: "Bearer " + state.token },
+    });
+    if (res.status === 401) { logout(); throw new Error("登录已失效"); }
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.detail || "下载失败");
+    }
+    const blob = await res.blob();
+    const disposition = res.headers.get("Content-Disposition") || "";
+    const match = disposition.match(/filename\*=UTF-8''([^;]+)/);
+    const filename = match ? decodeURIComponent(match[1]) : `material-${id}.txt`;
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = filename;
+    link.click();
+    URL.revokeObjectURL(url);
+    toast("已开始下载 " + filename, "ok");
+  } catch (e) {
+    toast(e.message, "error");
+  }
+}
+
+/* ------------------------------ 问答 ------------------------------ */
+$("#askBtn").onclick = async () => {
+  const courseId = Number($("#qaCourse").value);
+  const question = $("#question").value.trim();
+  if (!courseId) return toast("请先选择课程", "error");
+  if (!question) return toast("请输入问题", "error");
+  const btn = $("#askBtn");
+  btn.disabled = true; btn.textContent = "检索并生成中…";
+  try {
+    const res = await api("/api/ask", { method: "POST", body: JSON.stringify({ course_id: courseId, question }) });
+    renderAnswer(res);
+    await loadHistory();
+  } catch (e) { toast(e.message, "error"); }
+  finally { btn.disabled = false; btn.textContent = "提问"; }
+};
+
+function renderAnswer(res) {
+  $("#answerEmpty").style.display = "none";
+  $("#answerBox").style.display = "block";
+  $("#answerHead").innerHTML = `
+    <span class="pill">${esc(res.backend)}</span>
+    <span class="pill warn">权限过滤拦下 ${res.blocked_chunks} 个块</span>
+    <span class="pill">命中 ${res.hits.length} 条</span>`;
+  $("#answerText").textContent = res.answer;
+  $("#answerCites").innerHTML = res.used.map((h, i) => `
+    <div class="cite"><b>[${i + 1}] ${esc(h.title)}</b>
+      <span class="badge ${h.visibility}">${h.visibility}</span>
+      <span style="color:#8a94ad"> 距离 ${h.distance.toFixed(4)}</span></div>`).join("");
+}
+
+async function loadHistory() {
+  if (state.user.role !== "student") { $("#historyEmpty").style.display = "block"; $("#historyRows").innerHTML = ""; return; }
+  const rows = await api("/api/qa-history");
+  $("#historyEmpty").style.display = rows.length ? "none" : "block";
+  $("#historyRows").innerHTML = rows.map((r) => {
+    let cites = [];
+    try { cites = JSON.parse(r.citations || "[]"); } catch (e) {}
+    return `<tr><td>${r.id}</td><td>${esc(r.question)}</td><td>${esc(r.backend)}</td><td>${cites.length}</td></tr>`;
+  }).join("");
+}
+
+/* ------------------------------ 统计 ------------------------------ */
+$("#refreshStatsBtn").onclick = loadStats;
+$("#statsCourse").onchange = loadStats;
+
+async function loadStats() {
+  if (!state.courses.length) return;
+  const id = Number($("#statsCourse").value || state.courses[0].id);
+  const s = await api(`/api/stats/${id}`);
+  const pct = Math.round((s.enrolled / s.capacity) * 100);
+  $("#statGrid").innerHTML = `
+    <div class="card stat"><div class="label">${esc(s.course)}</div>
+      <div class="value">${s.enrolled}<small> / ${s.capacity} 人</small></div>
+      <div class="bar ${s.enrolled >= s.capacity ? "full" : ""}" style="margin-top:10px"><i style="width:${pct}%"></i></div></div>
+    <div class="card stat"><div class="label">资料总数</div><div class="value">${s.materials}<small> 份</small></div></div>
+    <div class="card stat"><div class="label">检索分块</div><div class="value">${s.chunks}<small> 块</small></div></div>
+    <div class="card stat"><div class="label">剩余容量</div><div class="value">${Math.max(0, s.capacity - s.enrolled)}<small> 人</small></div></div>`;
+  const v = s.by_visibility || {};
+  $("#visibilityBox").innerHTML = ["course", "draft", "private"].map((k) =>
+    `<span class="badge ${k}" style="margin-right:8px;padding:5px 12px">${k}：${v[k] || 0} 份</span>`
+  ).join("");
+}
+
+/* ------------------------------ 通用 ------------------------------ */
+function switchPanel(name) {
+  document.querySelectorAll("nav.side button").forEach((b) => b.classList.toggle("active", b.dataset.panel === name));
+  document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === "panel-" + name));
+  if (name === "stats") loadStats();
+  if (name === "materials") loadMaterials();
+}
+
+document.querySelectorAll("nav.side button").forEach((btn) => {
+  btn.onclick = () => switchPanel(btn.dataset.panel);
+});
+
+function openModal(html, after) {
+  $("#modalBody").innerHTML = html;
+  $("#modalMask").classList.add("open");
+  if (after) after();
+}
+
+function closeModal() {
+  $("#modalMask").classList.remove("open");
+  $("#modalBody").innerHTML = "";
+}
+
+$("#modalMask").addEventListener("click", (e) => { if (e.target.id === "modalMask") closeModal(); });
+
+async function refreshAll() {
+  await loadMyCourses();  // 先刷新已选课程，再渲染卡片，保证按钮状态正确
+  await loadCourses($("#courseKeyword").value.trim());
+  fillCourseSelects();
+  await loadMaterials();
+  await loadHistory();
+  await loadStats();
+}
+
+/* 有 token 时尝试恢复会话 */
+(async () => {
+  if (!state.token) return;
+  try {
+    const user = await api("/api/me");
+    await boot(user);
+  } catch (e) {
+    state.token = "";
+    localStorage.removeItem("token");
+  }
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,192 @@
+
+===== 01_chunk_embed.py =====
+
+==============================================================================
+实验 1 / 步骤 1：文本切块
+==============================================================================
+语料文档数   : 5
+doc1 seekdb overview                  原文  685 字符 -> 3 块
+doc2 vector index and HNSW parameters 原文  780 字符 -> 4 块
+doc3 full text and hybrid search      原文  707 字符 -> 3 块
+doc4 deployment and operations        原文  703 字符 -> 3 块
+doc5 retrieval augmented generation   原文  740 字符 -> 3 块
+
+--- 切块结果示例（doc2，size=300，overlap=60） ---
+chunk[0] 长度=256
+  Vector indexes in seekdb are built on the HNSW algorithm from the VSAG library. A vector index is declared per column with a fixed dimension, for exam...
+chunk[1] 长度=188
+  Three parameters control index quality and cost. M is the maximum number of neighbors per layer, default 16. ef_construction is the size of the candid...
+chunk[2] 长度=120
+  ef_search is the size of the candidate list at query time, default 64; raising it improves recall but increases latency....
+chunk[3] 长度=211
+  Queries that use order by cosine_distance(...) approximate are planned as VECTOR INDEX SCAN. Without the approximate keyword the engine performs an ex...
+
+--- 切块参数对比（size 越小块越多，overlap 负责保住边界信息） ---
+size=200 overlap=40  -> 总块数 25
+size=300 overlap=60  -> 总块数 16
+size=500 overlap=100 -> 总块数 12
+
+==============================================================================
+实验 1 / 步骤 2：Embedding 入库
+==============================================================================
+collection   : lab1_rag_chunks
+入库块数     : 16
+
+--- 向量维度与取值（all-MiniLM-L6-v2，384 维） ---
+块 id        : doc2-c01
+块内容       : Three parameters control index quality and cost. M is the maximum number of neighbors per layer, default 16. ef_construc ...
+元数据       : {'doc_id': 'doc2', 'doc_title': 'vector index and HNSW parameters', 'chunk_index': 1}
+向量维度     : 384
+前 6 维取值  : [0.1701, -0.096, -0.3131, 0.0063, 0.2653, 0.0737]
+
+==============================================================================
+实验 1 / 步骤 3：入库自检（向量检索是否能命中相关块）
+==============================================================================
+1. doc2-c02 距离=0.6213  ef_search is the size of the candidate list at query time, default 64; raising it improves...
+2. doc2-c00 距离=0.6488  Vector indexes in seekdb are built on the HNSW algorithm from the VSAG library. A vector i...
+3. doc2-c01 距离=0.6880  Three parameters control index quality and cost. M is the maximum number of neighbors per ...
+[SUMMARY] 切块 5 篇 -> 16 块（size=300/overlap=60）| 参数对比 200->25 块、500->12 块 | 向量维度 384 | 入库 16 块 | 自检 Top-1=doc2-c02（距离 0.6213）
+切块与 Embedding 完成：后续实验直接复用 collection lab1_rag_chunks。
+The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0, perfCores: 0
+
+===== 02_retrieve.py =====
+
+==============================================================================
+实验 1 / 向量检索
+==============================================================================
+collection   : lab1_rag_chunks（16 个块，HNSW + cosine）
+Top-K        : 3    距离阈值: 0.75
+
+--- 1) 三个业务问题的 Top-K 检索 ---
+问题：Which parameters control HNSW index quality and how do they affect recall?
+  1. doc2-c01   距离=0.5542 相似度=0.4458 来源=vector index and HNSW parameters
+     Three parameters control index quality and cost. M is the maximum number of neighbors per layer, default 16. e...
+  2. doc2-c00   距离=0.5763 相似度=0.4237 来源=vector index and HNSW parameters
+     Vector indexes in seekdb are built on the HNSW algorithm from the VSAG library. A vector index is declared per...
+  3. doc2-c02   距离=0.7109 相似度=0.2891 来源=vector index and HNSW parameters
+     ef_search is the size of the candidate list at query time, default 64; raising it improves recall but increase...
+问题：What are the requirements for embedded deployment?
+  1. doc4-c00   距离=0.4855 相似度=0.5145 来源=deployment and operations
+     Embedded deployment needs no extra service, but the data directory must be writable and its path must contain ...
+  2. doc4-c01   距离=0.5313 相似度=0.4687 来源=deployment and operations
+     Server deployment uses the same storage format and requires at least 4 CPU cores and 8 GB of memory for a smal...
+  3. doc1-c01   距离=0.6065 相似度=0.3935 来源=seekdb overview
+     It can be deployed in two modes. The embedded mode runs the engine inside the application process through the ...
+问题：How does hybrid search help when the question contains an error code?
+  1. doc3-c02   距离=0.2923 相似度=0.7077 来源=full text and hybrid search
+     In practice hybrid search helps when the question contains rare identifiers such as error codes or product nam...
+  2. doc3-c01   距离=0.4832 相似度=0.5168 来源=full text and hybrid search
+     Hybrid search combines keyword matching and semantic similarity: the sparse retrieval branch returns exact ter...
+  3. doc2-c02   距离=0.6643 相似度=0.3357 来源=vector index and HNSW parameters
+     ef_search is the size of the candidate list at query time, default 64; raising it improves recall but increase...
+
+--- 2) Top-K 取值影响：同一问题取 Top-1 / Top-3 / Top-5 ---
+k=1: doc2-c01(0.554)
+k=3: doc2-c01(0.554) | doc2-c00(0.576) | doc2-c02(0.711)
+k=5: doc2-c01(0.554) | doc2-c00(0.576) | doc2-c02(0.711) | doc3-c00(0.739) | doc4-c02(0.780)
+
+--- 3) 相似度阈值过滤：用无关问题验证“检索不到就该拒答” ---
+问题：What is the best recipe for pasta carbonara?
+  1. doc2-c03   距离=0.8886 相似度=0.1114 来源=vector index and HNSW parameters
+     Queries that use order by cosine_distance(...) approximate are planned as VECTOR INDEX SCAN. Without the appro...
+  2. doc5-c02   距离=0.8985 相似度=0.1015 来源=retrieval augmented generation
+     Large chunks give more context per hit but blur the embedding and waste prompt tokens.
+
+Grounding matters more...
+  3. doc5-c00   距离=0.8996 相似度=0.1004 来源=retrieval augmented generation
+     Retrieval augmented generation has four stages: chunking the source documents, embedding each chunk into a vec...
+阈值 0.75 过滤后剩余 0 条 -> 判为知识库未覆盖
+
+--- 4) 元数据过滤：只在 doc2（HNSW 参数）里检索 ---
+  doc2-c01 距离=0.7251  Three parameters control index quality and cost. M is the maximum number of neighbors per layer, def...
+  doc2-c02 距离=0.7279  ef_search is the size of the candidate list at query time, default 64; raising it improves recall bu...
+  doc2-c00 距离=0.9228  Vector indexes in seekdb are built on the HNSW algorithm from the VSAG library. A vector index is de...
+[SUMMARY] 检索命中率 3/3（Top-3 含目标文档）| 无关问题拒答=是（最近距离 0.8886，阈值 0.75）| Top-K 与元数据过滤验证通过
+检索实验完成：Top-K、阈值过滤、元数据过滤三种常见控制手段均已验证。
+The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0, perfCores: 0
+
+===== 03_rag_qa.py =====
+
+==============================================================================
+实验 1 / RAG 问答生成
+==============================================================================
+生成后端     : LLM deepseek-chat @ https://api.deepseek.com/v1（key=sk-137...62a5，来自 .env）
+检索参数     : Top-3, 距离阈值 0.75
+
+--- 问题 1：Which parameters control HNSW index quality and how do they affect recall? ---
+检索到的上下文：
+  [使用] doc2-c01 距离=0.5542 来源=vector index and HNSW parameters
+  [使用] doc2-c00 距离=0.5763 来源=vector index and HNSW parameters
+  [使用] doc2-c02 距离=0.7109 来源=vector index and HNSW parameters
+
+prompt 预览（前 320 字符）：
+  [system]
+  You are a retrieval augmented assistant. Answer using only the numbered context below. Cite the sources you use as [1], [2] and so on. If the context does not contain the answer, say that the knowledge base does not cover it.
+  
+  [user]
+  Context:
+  
+  [1] source=doc2 chunk=1
+  Three parameters control index quality and 
+
+生成方式：llm(deepseek-chat)
+回答：
+  The knowledge base identifies three parameters that control index quality and cost: **M** (maximum number of neighbors per layer, default 16), **ef_construction** (candidate list size during insertion, default 200) [1], and **ef_search** (candidate list size at query time, default 64) [3]. Regarding recall, the context states that raising **ef_search** improves recall but increases latency [3]. It does not describe how M or ef_construction affect recall.
+
+--- 问题 2：What are the requirements for embedded deployment? ---
+检索到的上下文：
+  [使用] doc4-c00 距离=0.4855 来源=deployment and operations
+  [使用] doc4-c01 距离=0.5313 来源=deployment and operations
+  [使用] doc1-c01 距离=0.6065 来源=seekdb overview
+
+prompt 预览（前 320 字符）：
+  [system]
+  You are a retrieval augmented assistant. Answer using only the numbered context below. Cite the sources you use as [1], [2] and so on. If the context does not contain the answer, say that the knowledge base does not cover it.
+  
+  [user]
+  Context:
+  
+  [1] source=doc4 chunk=0
+  Embedded deployment needs no extra service,
+
+生成方式：llm(deepseek-chat)
+回答：
+  For embedded deployment, no extra service is needed, but the data directory must be writable and its path must contain only ASCII characters; opening a data directory with non-ASCII characters fails with `seekdb_open failed code -1` [1].
+
+--- 问题 3：Why does hybrid search help with rare error codes? ---
+检索到的上下文：
+  [使用] doc3-c02 距离=0.3054 来源=full text and hybrid search
+  [使用] doc3-c01 距离=0.4298 来源=full text and hybrid search
+  [使用] doc2-c02 距离=0.6205 来源=vector index and HNSW parameters
+
+prompt 预览（前 320 字符）：
+  [system]
+  You are a retrieval augmented assistant. Answer using only the numbered context below. Cite the sources you use as [1], [2] and so on. If the context does not contain the answer, say that the knowledge base does not cover it.
+  
+  [user]
+  Context:
+  
+  [1] source=doc3 chunk=2
+  In practice hybrid search helps when the qu
+
+生成方式：llm(deepseek-chat)
+回答：
+  Hybrid search helps with rare error codes because its keyword branch still finds exact term matches even if the embedding model has never seen them [1]. This works because hybrid search combines keyword matching with semantic similarity, fusing the sparse (exact term) and dense (semantic) ranked lists before returning the final top-k [2].
+
+--- 问题 4：What is the best recipe for pasta carbonara? ---
+检索到的上下文：
+  [丢弃(超阈值)] doc2-c03 距离=0.8886 来源=vector index and HNSW parameters
+  [丢弃(超阈值)] doc5-c02 距离=0.8985 来源=retrieval augmented generation
+  [丢弃(超阈值)] doc5-c00 距离=0.8996 来源=retrieval augmented generation
+
+生成结果：知识库未覆盖该问题，直接拒答，不调用大模型。
+回答：The knowledge base does not cover this question.
+
+==============================================================================
+实验 1 / 小结
+==============================================================================
+问题总数     : 4
+已生成回答   : 3
+拒答（超阈值）: 1
+[SUMMARY] 答案准确率 4/4（关键词校验，拒答计为正确）| 生成后端 llm(deepseek-chat) | 拒答 1/4（无关问题，阈值拦截）
+The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0, perfCores: 0

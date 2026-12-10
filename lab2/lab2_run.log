@@ -1,0 +1,135 @@
+
+===== demo.py =====
+
+==============================================================================
+实验 2 / 步骤 1：登录
+==============================================================================
+登录成功: Ann          role=student
+登录成功: Prof. Zhang  role=teacher
+[异常拦截] 错误密码登录: 用户名或密码错误
+
+--- 个人信息维护 ---
+  Ann 修改显示名称 => Ann Chen
+[异常拦截] 空昵称: 显示名称不能为空
+
+==============================================================================
+实验 2 / 步骤 2：课程与选课
+==============================================================================
+
+--- 课程列表（含授课教师与该课已选人数） ---
+  CS301 Database Systems       教师=Prof. Zhang  2/2
+  CS302 Information Retrieval  教师=Prof. Li     1/30
+  CS303 Research Seminar       教师=Prof. Zhang  0/1
+
+--- 选课约束 ---
+[异常拦截] 重复选课（Ann 已选 CS301）: 重复选课：该学生已选过这门课
+[异常拦截] 容量不足（CS301 已满 2/2）: 课程容量不足：Database Systems 上限 2 人
+  Cara 选 CS303 => {'course_id': 3, 'enrolled': 1, 'capacity': 1}
+  Cara 退 CS303 => {'course_id': 3, 'enrolled': 0}
+  Ann 已选课程： ['CS301 Database Systems']
+
+==============================================================================
+实验 2 / 步骤 3：资料管理权限（上传真实文件）
+==============================================================================
+[异常拦截] 非本课教师上传公共资料: 权限不足：教师只能管理自己负责课程的公共资料
+[异常拦截] 非法文件类型: 文件类型不合规：virus.exe，允许 ['docx', 'md', 'pdf', 'pptx', 'txt']
+[异常拦截] 文件超限: 文件大小不合规：11264KB，上限 10240KB
+[异常拦截] 未选课学生上传资料: 权限不足：未选课学生不能上传该课程资料
+教师上传真实课件: material_id=7 《CS301 Lecture 09 - Index structures》 文件=CS301-Lecture-09.pptx 30KB chunks=2
+学生上传真实笔记: material_id=8 文件=Ann-notes-exam-checklist.md visibility=private chunks=1
+[异常拦截] 学生修改可见性: 学生不能修改资料可见性
+[异常拦截] 学生删除他人资料: 权限不足：只能修改或删除自己上传的资料
+
+==============================================================================
+实验 2 / 步骤 4：条件查询与统计
+==============================================================================
+
+--- 课程关键字查询 keyword='Data' ---
+  CS301 Database Systems
+
+--- 资料查询：同一关键字，不同角色看到不同范围 ---
+  Ann          可见 2 条（本人私人资料 + 已选课程公开资料）: Ann notes - my 3NF vs BCNF summary, Ann notes - BCNF vs 3NF one page summary
+  Bob          可见 1 条（本人私人资料 + 已选课程公开资料）: Bob notes - BCNF checklist
+  Prof. Zhang  可见 0 条（自己课程的公开发布与草稿，不含学生私人资料）: （无）
+
+--- CS301 统计 ---
+  {'course': 'CS301 Database Systems', 'enrolled': 2, 'capacity': 2, 'materials': 7, 'by_visibility': {'course': 3, 'draft': 1, 'private': 3}, 'chunks': 13}
+
+==============================================================================
+实验 2 / 步骤 5：RAG 问答（权限内检索）
+==============================================================================
+
+--- Ann 提问 ---
+  Q: Explain the difference between BCNF and 3NF using the lecture slides and my own notes.
+  1. m8-c00   距离=0.3127 [使用] 《Ann notes - BCNF vs 3NF one page summary》 visibility=private
+  2. m5-c00   距离=0.3589 [使用] 《Ann notes - my 3NF vs BCNF summary》 visibility=private
+  3. m2-c01   距离=0.3751 [使用] 《CS301 Lecture 08 - Decomposition trade-offs》 visibility=course
+  本次检索共被权限规则挡掉 2 个块（他人私人资料 / 未发布草稿）
+
+  生成后端: llm(deepseek-chat)
+  回答:
+    Based only on the provided context:
+    
+    - **3NF vs. BCNF rule:** 3NF allows a non-superkey determinant when the right side is a prime attribute, whereas BCNF requires every determinant to be a superkey and has no such exception [1][2]. Both of these are from your own private notes ("Ann notes"), not teacher slides.
+    - **Decomposition trade-off:** 3NF synthesis always produces a lossless and dependency-preserving decomposition, which is why textbooks first synthesize 3NF and then check BCNF only when dependency preservation is not required [3]. This is from the CS301 Lecture 08 course slide (teacher slide).
+    - **Example caveat:** Your note also mentions that the teacher's example loses the teacher-to-course dependency after the BCNF split [1] (your own note).
+    
+    Note: The context does not include the actual lecture slide content on the formal 3NF/BCNF definitions beyond [3], so the definitional comparison above relies mainly on your own notes [1][2].
+
+  引用来源:
+    [1] Ann notes - BCNF vs 3NF one page summary（visibility=private）
+    [2] Ann notes - my 3NF vs BCNF summary（visibility=private）
+    [3] CS301 Lecture 08 - Decomposition trade-offs（visibility=course）
+
+--- Bob 问同样的问题（他的检索结果里不应出现 Ann 的笔记） ---
+  Bob 命中的资料: ['CS301 Lecture 07 - 3NF and BCNF', 'CS301 Lecture 08 - Decomposition trade-offs']
+  校验通过：Bob 的候选集中没有 Ann 的私人笔记
+
+--- 未选课学生提问（CS301 对 Cara 不可见） ---
+[异常拦截] 未选课访问问答: 权限不足：未选课学生不能访问该课程的问答
+
+==============================================================================
+实验 2 / 步骤 6：资料删除 / 可见性变化后，检索同步更新
+==============================================================================
+
+--- 教师把 Lecture 08 从 course 改为 draft ---
+  Q: Does BCNF decomposition preserve functional dependencies?
+  改可见性前命中: ['m2-c00', 'm2-c01', 'm1-c02']
+  改可见性后命中: ['m1-c02', 'm5-c01', 'm8-c00']
+  1. m1-c02   距离=0.4037 [使用] 《CS301 Lecture 07 - 3NF and BCNF》 visibility=course
+  2. m5-c01   距离=0.4177 [使用] 《Ann notes - my 3NF vs BCNF summary》 visibility=private
+  3. m8-c00   距离=0.4892 [使用] 《Ann notes - BCNF vs 3NF one page summary》 visibility=private
+  本次检索共被权限规则挡掉 4 个块（他人私人资料 / 未发布草稿）
+  回答: Based on the context:  - BCNF decomposition **may lose** functional dependencies. Your own note [2] states that "3NF synthesis keeps it, BCNF decomposition may lose it," and your other note [3] records that in the teache ...
+  校验通过：Lecture 08（material_id=2）改为 draft 后不再进入学生候选集
+
+--- Ann 删除自己的私人笔记后，再问原问题 ---
+  删除前命中: ['m8-c00', 'm5-c00', 'm1-c02']
+  删除后命中: ['m5-c00', 'm1-c02', 'm5-c01']
+  1. m5-c00   距离=0.3589 [使用] 《Ann notes - my 3NF vs BCNF summary》 visibility=private
+  2. m1-c02   距离=0.3949 [使用] 《CS301 Lecture 07 - 3NF and BCNF》 visibility=course
+  3. m5-c01   距离=0.4479 [使用] 《Ann notes - my 3NF vs BCNF summary》 visibility=private
+  本次检索共被权限规则挡掉 4 个块（他人私人资料 / 未发布草稿）
+  Ann 命中的资料: ['Ann notes - my 3NF vs BCNF summary', 'CS301 Lecture 07 - 3NF and BCNF']
+  校验通过：已删除的 material_id=8 不再出现在检索结果中
+
+==============================================================================
+实验 2 / 小结
+==============================================================================
+
+--- Ann 的问答记录（qa_logs，含引用来源审计） ---
+  #6 course=1 backend=llm(deepseek-chat) Q=Explain the difference between BCNF and 3NF using the lectur...
+      citations=[{"title": "Ann notes - my 3NF vs BCNF summary", "distance": 0.3589, "visibility": "private", "material_id": 5}, {"title...
+  #5 course=1 backend=llm(deepseek-chat) Q=Explain the difference between BCNF and 3NF using the lectur...
+      citations=[{"title": "Ann notes - BCNF vs 3NF one page summary", "distance": 0.3127, "visibility": "private", "material_id": 8}, {...
+  #4 course=1 backend=llm(deepseek-chat) Q=Does BCNF decomposition preserve functional dependencies?...
+      citations=[{"title": "CS301 Lecture 07 - 3NF and BCNF", "distance": 0.4037, "visibility": "course", "material_id": 1}, {"title": "...
+  #3 course=1 backend=llm(deepseek-chat) Q=Does BCNF decomposition preserve functional dependencies?...
+      citations=[{"title": "CS301 Lecture 08 - Decomposition trade-offs", "distance": 0.2694, "visibility": "course", "material_id": 2},...
+  #1 course=1 backend=llm(deepseek-chat) Q=Explain the difference between BCNF and 3NF using the lectur...
+      citations=[{"title": "Ann notes - BCNF vs 3NF one page summary", "distance": 0.3127, "visibility": "private", "material_id": 8}, {...
+CS301 选课 2/2，资料 6 份，分块 12 个
+权限边界：教师公开资料按选课状态可见，学生私人资料只对本人可见，草稿对所有人隐藏；
+检索过滤在向量查询的 where 条件里完成，不依赖提示词，删除/改可见性即时生效。
+[SUMMARY] 业务与权限校验 14/14 通过 | RAG 引用 3 条（教师资料 1 条、本人资料 2 条）| 他人私人资料越权命中 0 | 可见性同步 2/2（转草稿、删除）
+The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0, perfCores: 0

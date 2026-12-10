@@ -1,0 +1,216 @@
+
+===== 01_env_setup.py =====
+
+==============================================================================
+实验 0 / 步骤 1：运行环境
+==============================================================================
+Python      : 3.13.3 (AMD64)
+操作系统    : Windows 11
+pyseekdb    : 1.4.1
+pylibseekdb : 1.4.1.post2
+数据目录    : C:\Users\24286\AppData\Local\Temp\seekdb_lab0_data
+注意        : 工程路径含中文，嵌入式引擎只接受 ASCII 数据目录，已自动改用系统临时目录
+
+==============================================================================
+实验 0 / 步骤 2：启动嵌入式 seekdb 客户端
+==============================================================================
+客户端类型  : Client(嵌入式)
+
+--- 当前 collection 列表 ---
+['lab2_chunks', 'lab0_docs', 'lab0_kb_cosine', 'lab0_kb_l2', 'lab1_rag_chunks']
+
+==============================================================================
+实验 0 / 步骤 3：原生 SQL 连通性与版本
+==============================================================================
+内核版本    : 5.7.25-OceanBase seekdb-v1.4.1.0
+
+--- 已有数据库 ---
+information_schema
+lab0
+lab2
+mysql
+oceanbase
+test
+
+==============================================================================
+实验 0 / 步骤 4：建库建表，确认 VECTOR 类型可用
+==============================================================================
+
+--- env_check 表内容 ---
+{'id': 1, 'name': '单位向量', 'embedding': '[1,0,0,0]'}
+
+--- 建表语句（可见 vector(4) 列类型） ---
+CREATE TABLE `env_check` (
+  `id` int(11) NOT NULL,
+  `name` varchar(32) DEFAULT NULL,
+  `embedding` VECTOR(4) DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ORGANIZATION INDEX DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd' BLOCK_SIZE = 16384 TABLET_SIZE = 134217728 PCTFREE = 0
+
+--- 距离函数自检（同一向量，余弦距离应为 0） ---
+cosine_distance = 0.0
+[SUMMARY] 环境检查 5/5 通过：seekdb v1.4.1.0、嵌入式连接、VECTOR(4) 建表、向量写入、cosine_distance 自检
+环境检查完成：嵌入式 seekdb 可用，SQL 与向量类型均正常。
+The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0, perfCores: 0
+
+===== 02_crud.py =====
+
+==============================================================================
+实验 0 / A. SQL 路径：增删改查
+==============================================================================
+
+--- 1) 建表 products ---
+CREATE TABLE `products` (
+  `id` int(11) NOT NULL,
+  `name` varchar(64) NOT NULL,
+  `category` varchar(32) DEFAULT NULL,
+  `price` decimal(10,2) DEFAULT NULL,
+  `stock` int(11) DEFAULT NULL,
+  PRIMARY KEY (`id`)
+) ORGANIZATION INDEX DEFAULT CHARSET = utf8mb4 ROW_FORMAT = DYNAMIC COMPRESSION = 'zstd' BLOCK_SIZE = 16384 TABLET_SIZE = 134217728 PCTFREE = 0
+
+--- 2) 插入 5 条记录（INSERT） ---
+{'id': 1, 'name': '机械键盘', 'category': '数码', 'price': Decimal('399.00'), 'stock': 120}
+{'id': 2, 'name': '降噪耳机', 'category': '数码', 'price': Decimal('899.00'), 'stock': 60}
+{'id': 3, 'name': '陶瓷马克杯', 'category': '生活', 'price': Decimal('39.90'), 'stock': 300}
+{'id': 4, 'name': '人体工学椅', 'category': '家居', 'price': Decimal('1299.00'), 'stock': 25}
+{'id': 5, 'name': '数据库系统概念', 'category': '图书', 'price': Decimal('128.00'), 'stock': 80}
+影响行数    : 5
+
+--- 3) 查询（SELECT：条件 + 排序 + 聚合） ---
+{'id': 2, 'name': '降噪耳机', 'price': Decimal('899.00')}
+{'id': 1, 'name': '机械键盘', 'price': Decimal('399.00')}
+{'category': '数码', 'cnt': 2, 'amount': Decimal('101820.00')}
+{'category': '生活', 'cnt': 1, 'amount': Decimal('11970.00')}
+{'category': '家居', 'cnt': 1, 'amount': Decimal('32475.00')}
+{'category': '图书', 'cnt': 1, 'amount': Decimal('10240.00')}
+
+--- 4) 更新一条（UPDATE：库存 -10，价格 399 -> 359） ---
+影响行数    : 1
+{'id': 1, 'name': '机械键盘', 'price': Decimal('359.00'), 'stock': 110}
+
+--- 5) 删除一条（DELETE：id = 3） ---
+影响行数    : 1
+剩余记录数  : 4
+
+==============================================================================
+实验 0 / B. Collection 路径：向量集合的增删改查
+==============================================================================
+
+--- 1) 创建 collection（HNSW + 余弦距离，维度由默认 embedding 决定） ---
+collection  : lab0_docs
+记录数      : 0
+
+--- 2) 新增（add：文档 + 元数据，向量由 embedding 自动生成） ---
+新增后记录数: 3
+
+--- 3) 查询（get：按 id / 按元数据过滤） ---
+按 id 查询  : {'ids': ['doc2'], 'documents': ['向量检索通过余弦距离衡量两段文本语义的相似程度。'], 'metadatas': [{'topic': '数据库', 'source': '笔记'}]}
+按元数据过滤: {'ids': ['doc1', 'doc2'], 'documents': ['seekdb 是面向 AI 应用的向量数据库，支持向量检索与全文检索。', '向量检索通过余弦距离衡量两段文本语义的相似程度。']}
+
+--- 4) 修改（update：改文档与元数据） ---
+更新后      : {'ids': ['doc3'], 'documents': ['今天的午饭是番茄牛腩饭，还加了一杯冰美式。'], 'metadatas': [{'topic': '生活', 'edited': True, 'source': '随笔'}]}
+
+--- 5) 存在则更新、不存在则插入（upsert） ---
+upsert 后记录数: 4
+
+--- 6) 删除（delete：删 doc4） ---
+删除后记录数: 3
+剩余 id     : ['doc2', 'doc3', 'doc1']
+[SUMMARY] CRUD 校验 6/6：SQL 插入/更新/删除影响行数，Collection add/upsert/delete 记录数均符合预期
+CRUD 实验完成：SQL 路径与 collection 路径的增删改查均验证通过。
+The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0, perfCores: 0
+
+===== 03_vector_search.py =====
+
+==============================================================================
+实验 0 / A. Collection 路径：语义检索
+==============================================================================
+
+--- 1) 写入 15 条英文语料（向量由内置 all-MiniLM-L6-v2 自动生成） ---
+说明：内置模型是英文模型，中文语料的相似度排序不可靠；中文场景可替换 embedding_function。
+collection   : lab0_kb_cosine
+记录数       : 15
+
+--- 2) Top-3 语义检索（余弦距离，距离越小越相似） ---
+查询文本     : How to build a knowledge base question answering system with vector search
+  1. id=k2   距离=0.4855 相似度=0.5145 类别=数据库
+     Vector search measures semantic similarity between texts with cosine distance.
+  2. id=k1   距离=0.5377 相似度=0.4623 类别=数据库
+     seekdb is an AI-native database that supports vector and full-text indexing.
+  3. id=k4   距离=0.6166 相似度=0.3834 类别=AI
+     RAG retrieves relevant snippets from a knowledge base before the LLM writes an answer.
+
+--- 3) 元数据过滤 + 语义检索（只在“数码”类里找） ---
+查询文本     : I want a quiet pair of headphones（where category=数码）
+  1. id=k8   距离=0.4450 相似度=0.5550 类别=数码
+     Noise cancelling headphones cancel ambient noise with inverted sound waves.
+  2. id=k7   距离=0.7374 相似度=0.2626 类别=数码
+     Mechanical keyboards use linear, tactile or silent switches.
+  3. id=k9   距离=0.9914 相似度=0.0086 类别=数码
+     An SSD has much lower random read latency than a hard disk.
+
+--- 4) 批量查询（一次提交两条查询） ---
+查询：ACID properties of a transaction
+  k14 距离=0.2743  The ACID properties of transactions guarantee consistency and reliability.
+  k13 距离=0.7703  The relational model represents entities as tables and relationships as keys.
+查询：weekend outdoor activity
+  k11 距离=0.5087  Bring enough water and sunscreen when hiking on the weekend.
+  k8 距离=0.8999  Noise cancelling headphones cancel ambient noise with inverted sound waves.
+
+--- 5) 距离度量对比：同一语料分别建 cosine / l2 两个 collection ---
+[cosine] 查询：How to build a knowledge base question answering system with vector search
+  k2 距离=0.4855  Vector search measures semantic similarity between texts with cosine distance.
+  k1 距离=0.5377  seekdb is an AI-native database that supports vector and full-text indexing.
+  k4 距离=0.6166  RAG retrieves relevant snippets from a knowledge base before the LLM writes an answer.
+[l2    ] 查询：How to build a knowledge base question answering system with vector search
+  k2 距离=6.2049  Vector search measures semantic similarity between texts with cosine distance.
+  k1 距离=6.2866  seekdb is an AI-native database that supports vector and full-text indexing.
+  k4 距离=6.3614  RAG retrieves relevant snippets from a knowledge base before the LLM writes an answer.
+
+说明：余弦距离看方向差异，适合文本语义；L2 距离同时受方向和长度影响，
+      同一批 384 维文本向量上两者排序可能不同，选度量要和业务数据匹配。
+
+==============================================================================
+实验 0 / B. SQL 路径：4 维向量与执行计划
+==============================================================================
+
+--- 1) 建表并插入 3 个 4 维向量 ---
+{'id': 1, 'label': '苹果', 'embedding': '[0.95,0.1,0,0]'}
+{'id': 2, 'label': '香蕉', 'embedding': '[0.05,0.95,0.1,0]'}
+{'id': 3, 'label': '数据库', 'embedding': '[0,0,0.1,0.95]'}
+
+--- 2) 暴力检索（无向量索引）：逐行计算余弦距离后排序 ---
+查询向量 [0.90,0.15,0.00,0.00] 的 Top-3：
+{'id': 1, 'label': '苹果', 'dist': 0.0018157895529806733}
+{'id': 2, 'label': '香蕉', 'dist': 0.7851681758815249}
+{'id': 3, 'label': '数据库', 'dist': 1.0}
+
+--- 3) 同一查询换度量：l2_distance / inner_product ---
+{'id': 1, 'label': '苹果', 'l2': 0.07071069049929042, 'ip': 0.869999960064888}
+{'id': 2, 'label': '香蕉', 'l2': 1.171537426964901, 'ip': 0.1874999962747097}
+{'id': 3, 'label': '数据库', 'l2': 1.3209844380457636, 'ip': 0.0}
+
+--- 4) 建 HNSW 向量索引后走近似检索（APPROXIMATE） ---
+{'id': 1, 'label': '苹果', 'dist': 0.0018157895529806733}
+{'id': 2, 'label': '香蕉', 'dist': 0.7851681758815249}
+{'id': 3, 'label': '数据库', 'dist': 1.0}
+
+--- 5) 对比执行计划：APPROXIMATE 走向量索引扫描 ---
+=====================================================================
+|ID|OPERATOR         |NAME                    |EST.ROWS|EST.TIME(us)|
+---------------------------------------------------------------------
+|0 |VECTOR INDEX SCAN|lab0_vec4(idx_lab0_vec4)|1       |7           |
+=====================================================================
+Outputs & filters:
+-------------------------------------
+  0 - output([lab0_vec4.id]), filter(nil), rowset=16
+      access([lab0_vec4.id]), partitions(p0)
+      is_index_back=true, is_global_index=false, 
+      range_key([lab0_vec4.__vid_1796296989636956], [lab0_vec4.__type_18_1796296989981187]), range(MIN,MIN ; MAX,MAX)always true
+
+结论：不加 APPROXIMATE 是精确暴力检索（结果一定最优但代价随行数线性增长）；
+      加 APPROXIMATE 后计划变为 VECTOR INDEX SCAN，由 HNSW 索引做近似最近邻。
+[SUMMARY] 语义检索 Top-1=k2（距离 0.4855）| cosine 与 l2 排序差异=否 | 向量索引计划=VECTOR INDEX SCAN
+向量检索实验完成。
+The device supports: i8sdot:0, fp16:0, i8mm: 0, sve2: 0, sme2: 0, perfCores: 0
