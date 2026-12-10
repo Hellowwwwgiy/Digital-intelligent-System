@@ -192,9 +192,11 @@ select id, name, cosine_distance(embedding, '[0.1,0.2,0.3,0.4]') as d from demo_
 
 `visibility` 三态：`course`（教师公开发布）、`draft`（教师草稿）、`private`（学生个人资料）。分块表冗余 `course_id/owner_id/visibility`，让权限过滤可以在向量库与 SQL 两侧同时成立。
 
-#### ER 图
+#### ER 图（标准 Chen 表示法）
 
 ![ER 图](docs/er_diagram.png)
+
+矩形为实体、菱形为联系、椭圆为属性，主键加下划线，双线矩形为弱实体（分块），1/N/M 为基数；下方标注了实体到关系表的映射，M:N 联系“选课”（带属性“状态”）对应 `enrollments` 表。图为逻辑模型，下面再看关系表的物理关联：
 
 ```mermaid
 erDiagram
