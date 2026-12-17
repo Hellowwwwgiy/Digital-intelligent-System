@@ -116,9 +116,9 @@ conn = pymysql.connect(database="test", autocommit=True, charset="utf8mb4", **py
 3. 建一张带 `VECTOR(4)` 列的表，验证向量类型可用：
 
 ```sql
-create table demo_vec (id int primary key, name varchar(64), embedding vector(4));
-insert into demo_vec values (1, 'a', '[0.1, 0.2, 0.3, 0.4]');
-select id, name, cosine_distance(embedding, '[0.1,0.2,0.3,0.4]') as d from demo_vec;
+create table env_check (id int primary key, name varchar(32), embedding vector(4));
+insert into env_check values (1, '单位向量', '[1,0,0,0]');
+select cosine_distance(embedding, '[1,0,0,0]') as d from env_check where id = 1;
 ```
 
 关键点：**向量就是普通列**，可以与业务字段混存、一起被 `where` 过滤，这是后面权限过滤能下沉到数据库的前提。
@@ -134,15 +134,15 @@ select id, name, cosine_distance(embedding, '[0.1,0.2,0.3,0.4]') as d from demo_
 
 1. 15 条英文语料入库，问 “How to build a knowledge base QA system with vector search”，Top-3 命中 k2（距离 0.4855）、k1（0.5377）、k4（0.6166）；
 2. 同一语料对比 `cosine` 与 `l2`：Top-3 排序一致（k2 → k1 → k4），但数值尺度不同（余弦距离 0.4855、L2 距离 6.2049），说明度量影响的是距离分布与阈值设定，选度量要和业务数据匹配；
-3. 元数据过滤、批量查询、阈值截断；
-4. **SQL 层向量检索**：建 HNSW 向量索引后，`order by cosine_distance(embedding, ?) approximate` 的执行计划为 `VECTOR INDEX SCAN`；去掉索引或 `approximate` 则是全表暴力扫描。
+3. 元数据过滤、批量查询；
+4. **SQL 层向量检索**：建 HNSW 向量索引后，`order by cosine_distance(embedding, ?) approximate` 的执行计划为 `VECTOR INDEX SCAN`；不加 `approximate` 时不走向量索引，按精确距离排序（实验数据量小，直接全表计算）。
 
 结论：向量索引换的是“快而近似”，不是“精确但慢”，工程上要根据召回要求选择是否走 ANN。
 
 ### 4.4 实验中遇到的环境问题
 
 - 嵌入式引擎**只接受 ASCII 数据目录**：工程路径含中文时报 `seekdb_open failed: code=-1`。脚本自动把数据目录退到 `%TEMP%\seekdb_lab0_data`，可用 `SEEKDB_LAB_DATA` 覆盖。
-- 默认 embedding 是**英文模型**，中文语料相似度排序不可靠，因此实验语料统一用英文。
+- 默认 embedding 是**英文模型**，中文语料相似度排序不可靠，因此语义检索与 RAG 语料统一使用英文；实验 0 的 CRUD 示例保留少量中文文本，仅用于演示元数据过滤，不参与相似度效果评估。
 
 ---
 
@@ -282,7 +282,7 @@ private = collection.query(query_texts=[q], n_results=3,
 
 操作截图（演示材料）保存在 `.screenshots/`：登录页、学生课程与选课、选课二次确认、学生资料、教师资料管理、RAG 问答、数据统计，共 7 张。
 
-接口（`lab2/web/app.py`）：`/api/login`、`/api/me`、`/api/courses`、`/api/courses/{id}/enroll|drop`、`/api/materials`、`/api/materials/{id}/download`、`/api/ask`、`/api/qa-history`、`/api/stats/{id}`。除首页、登录和健康检查外，其余接口都要求 `Authorization: Bearer <token>`；课程列表、资料、问答、统计还会按角色与选课关系再次校验数据范围。服务启动时重建 `lab2` 库并写入种子数据，嵌入式连接由全局锁串行访问。
+接口（`lab2/web/app.py`）：`/api/login`、`/api/logout`、`/api/me`、`/api/profile`、`/api/courses`（GET/POST）、`/api/courses/{id}/enroll|drop`、`/api/my/courses`、`/api/materials`（GET/POST）、`/api/materials/{id}`（PATCH/DELETE）、`/api/materials/{id}/download`、`/api/ask`、`/api/qa-history`、`/api/stats/{id}`、`/api/health`。除首页、静态资源、登录、退出和健康检查外，其余接口都要求 `Authorization: Bearer <token>`；课程、资料、问答、统计还会按角色与选课关系再次校验数据范围。服务启动时重建 `lab2` 库并写入种子数据，嵌入式连接由全局锁串行访问。
 
 下载接口会按角色再校验一次可见性：学生只能下载已选课程的公开资料与自己的私人资料，草稿与他人私人资料返回 400；教师只能下载自己课程的公开资料与草稿。文件字节保存在 `lab2/storage/`，下载时按真实 MIME 类型返回（`application/pdf`、PPTX/DOCX 的 Office 类型、`text/markdown` 等），内容与上传文件逐字节一致。
 
@@ -299,7 +299,7 @@ private = collection.query(query_texts=[q], n_results=3,
 | `idx_materials_owner` | `(owner_id)` | 学生/教师维护“我的资料” |
 | `idx_chunks_material` | `(material_id)` | 删除或重建资料时按资料定位分块 |
 | `idx_chunks_course_vis` | `(course_id, visibility)` | 计算 `blocked_chunks` 与课程分块统计 |
-| `idx_qa_logs_student` | `(student_id)` | 问答历史按学生倒序查询 |
+| `idx_qa_logs_student` | `(student_id)` | 问答历史按学生过滤 |
 | Collection HNSW | 向量维度 384，cosine | 语义检索近似最近邻，避免全量距离计算 |
 
 索引验证写在 [sql/queries.sql](file:///d:/数据库系统/数智系统综合应用实验/sql/queries.sql) 第 8 组：`show index from materials` 查看定义，`explain select ... where course_id = ? and visibility = ?` 确认走 `idx_materials_course_vis`；向量侧在实验 0 中已用 `explain` 对比 `VECTOR INDEX SCAN` 与全表扫描。
@@ -347,14 +347,14 @@ group by c.id, c.code, c.title, u.display_name, c.capacity;
 
 | # | 场景 | 输入 | 期望 | 实际 |
 |---|---|---|---|---|
-| 1 | 正常选课 | Ann 选 CS302 | 成功，人数 +1 | 通过 |
+| 1 | 正常选课 | Cara 选 CS303（0/1） | 成功，人数 0→1 | 通过 |
 | 2 | 重复选课 | Ann 再选 CS301 | 拒绝“重复选课” | 400 |
 | 3 | 容量不足 | Cara 选 CS301（2/2） | 拒绝“容量不足” | 400 |
 | 4 | 未选课问答 | Cara 问 CS301 | 拒绝访问 | 400 |
 | 5 | 未选课上传 | Cara 上传 CS301 笔记 | 拒绝 | 400 |
 | 6 | 非本课教师管理 | Li 上传 CS301 资料 | 拒绝 | 400 |
 | 7 | 学生改可见性 | Ann 把私人笔记改 course | 拒绝 | 400 |
-| 8 | 删除他人资料 | Bob 删除 Ann 笔记 | 拒绝 | 400 |
+| 8 | 删除他人资料 | Ann 删除教师上传的课件 | 拒绝 | 400 |
 | 9 | 非法文件类型 | 上传 `virus.exe` | 拒绝并提示类型 | 400 |
 | 10 | 文件超限 | 上传 11MB PDF | 拒绝并提示上限 | 400 |
 | 11 | 资料转草稿 | 教师把 Lecture 08 改 draft | 学生检索立即不再命中 | 通过 |
@@ -363,8 +363,9 @@ group by c.id, c.code, c.title, u.display_name, c.capacity;
 | 14 | 上传失败回滚 | 索引写入异常 | 资料行、分块、文件均不存在 | 通过 |
 | 15 | 数据不存在 | 选不存在的课程 id=999 | 拒绝并回滚 | 400 |
 | 16 | 失败回滚一致性 | 对比失败前后选课记录数 | 数量不变，无半成品 | 通过 |
+| 17 | 外键约束 | 直接插入 course_id=999 的选课记录 | 数据库拒绝 | 1452 |
 
-完整结果见三份 `*_run.log` 与 [测试用例与结果.md](file:///d:/数据库系统/数智系统综合应用实验/docs/测试用例与结果.md)（正常流程、非法操作、权限控制、异常处理、检索效果五组用例及实测结果），Web 操作截图见 `.screenshots/`；演示脚本把每一项异常都作为断言执行，失败会中断。当前 `lab2` 演示共 18 项校验（业务、权限、事务）全部通过。
+完整结果见三份 `*_run.log` 与 [测试用例与结果.md](file:///d:/数据库系统/数智系统综合应用实验/docs/测试用例与结果.md)（正常流程、非法操作、权限控制、异常处理、检索效果五组用例及实测结果），Web 操作截图见 `.screenshots/`；演示脚本把每一项异常都作为断言执行，失败会中断。当前 `lab2` 演示共 18 项校验（业务、权限、事务）全部通过。另有 Web 接口实测 17/17 通过：登录、建课、资料上传、下载（字节一致）、转草稿、改名、删除、未授权与未选课拦截、空问题拦截、问答、统计与历史查询。
 
 ### 6.10 验收要求对照
 
@@ -378,7 +379,7 @@ group by c.id, c.code, c.title, u.display_name, c.capacity;
 | 事务与一致性场景 | 6.7 选课 / 上传 / 删除三个场景 |
 | 可交互界面与可重复运行 | Web（登录 + 课程与选课 / 课程资料 / RAG 问答 / 数据统计），`start_web.bat`、`run_all.bat` |
 | 两类角色权限与服务端校验 | 教师/学生，`service.py` 全部方法先校验再执行 |
-| 异常处理与状态正确 | 6.9 的 16 条用例 |
+| 异常处理与状态正确 | 6.9 的 17 条用例 |
 | SeekDB 智能检索关联业务数据 | 6.3 权限检索 + 引用含课程/类型/上传者 |
 | 数据变更维护检索 | 6.4 可见性同步与删除同步 |
 
