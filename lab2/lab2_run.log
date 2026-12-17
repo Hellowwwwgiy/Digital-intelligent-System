@@ -77,9 +77,11 @@
 
   生成后端: llm(deepseek-chat)
   回答:
-    3NF allows a non-superkey determinant when the right side is a prime attribute, while BCNF has no such exception and requires every determinant to be a superkey [1][2]. Both of these sources are the student's own private notes, not teacher slides. The course lecture slide [3] adds that 3NF synthesis always yields a lossless and dependency-preserving decomposition, which is why textbooks synthesize 3NF first and check BCNF only when dependency preservation is not required [3] (teacher slide).
+    According to your own notes [1][2], 3NF allows a non-superkey determinant when the right side is a prime attribute, while BCNF has no such exception and requires every determinant to be a superkey. Your notes also mention that the teacher-to-course dependency is lost after a BCNF split [1].
     
-    Note: Your notes [1] also mention that the teacher's example loses the teacher-to-course dependency after the BCNF split, but the provided context does not include the original lecture slide for that example, so I can't verify or expand on it from the slides.
+    The lecture slide [3] adds that 3NF synthesis always produces a lossless and dependency-preserving decomposition, which is why textbooks first synthesize 3NF and then check BCNF only when dependency preservation is not required.
+    
+    So the key difference is: 3NF permits a limited exception for prime attributes on the right side, whereas BCNF does not; and 3NF synthesis guarantees dependency preservation, while BCNF may sacrifice it.
 
   引用来源:
     [1] Ann notes - BCNF vs 3NF one page summary（visibility=private）
@@ -105,7 +107,7 @@
   2. m5-c01   距离=0.4177 [使用] 《Ann notes - my 3NF vs BCNF summary》 visibility=private
   3. m8-c00   距离=0.4892 [使用] 《Ann notes - BCNF vs 3NF one page summary》 visibility=private
   本次检索共被权限规则挡掉 4 个块（他人私人资料 / 未发布草稿）
-  回答: Yes — BCNF decomposition may lose functional dependencies, so it does not always preserve them.  - [1] (teacher slide, CS301 Lecture 07): BCNF requires every nontrivial FD X -> A to have X as a superkey, removing 3NF's p ...
+  回答: BCNF decomposition does **not always preserve functional dependencies**. The student's own note [2] states that "3NF synthesis keeps it, BCNF decomposition may lose it," and the student's one-page summary [3] notes that  ...
   校验通过：Lecture 08（material_id=2）改为 draft 后不再进入学生候选集
 
 --- Ann 删除自己的私人笔记后，再问原问题 ---

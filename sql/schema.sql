@@ -27,7 +27,8 @@ create table courses (
     teacher_id  int          not null,
     capacity    int          not null,
     description varchar(255),
-    unique key uk_courses_code (code)
+    unique key uk_courses_code (code),
+    constraint fk_courses_teacher foreign key (teacher_id) references users (id)
 );
 
 -- 选课记录：联合主键天然阻止同一学生重复选同一门课
@@ -36,7 +37,9 @@ create table enrollments (
     student_id int not null,
     status     varchar(8) not null default 'active',
     primary key (course_id, student_id),
-    key idx_enrollments_student (student_id)
+    key idx_enrollments_student (student_id),
+    constraint fk_enrollments_course foreign key (course_id) references courses (id),
+    constraint fk_enrollments_student foreign key (student_id) references users (id)
 );
 
 create table materials (
@@ -52,7 +55,9 @@ create table materials (
     content    string,
     created_at timestamp default current_timestamp,
     key idx_materials_course_vis (course_id, visibility),
-    key idx_materials_owner (owner_id)
+    key idx_materials_owner (owner_id),
+    constraint fk_materials_course foreign key (course_id) references courses (id),
+    constraint fk_materials_owner foreign key (owner_id) references users (id)
 );
 
 -- 分块表：与向量 collection 一一对应，便于统计与审计
@@ -65,7 +70,8 @@ create table chunks (
     chunk_index int not null,
     content     string,
     key idx_chunks_material (material_id),
-    key idx_chunks_course_vis (course_id, visibility)
+    key idx_chunks_course_vis (course_id, visibility),
+    constraint fk_chunks_material foreign key (material_id) references materials (id)
 );
 
 create table qa_logs (

@@ -40,11 +40,13 @@ conn = pymysql.connect(database="test", autocommit=True, charset="utf8mb4", **py
 ├── .env.example             # 配置模板，复制为 .env 后填写密钥
 ├── .gitignore
 ├── sql/                     # 提交用 SQL：建表、种子数据、关键查询
-│   ├── schema.sql           # 6 张表、主外键、唯一约束与二级索引
+│   ├── schema.sql           # 6 张表、6 个外键、唯一约束与 8 个二级索引
 │   ├── seed.sql             # 用户/课程/选课初始化数据
 │   └── queries.sql          # JOIN、聚合、权限视角、索引验证
-├── docs/                    # ER 图等文档资源
-│   └── er_diagram.png
+├── docs/                    # 设计文档与测试材料
+│   ├── er_diagram.png       # ER 图
+│   └── 测试用例与结果.md     # 测试用例与实测结果
+├── .screenshots/            # Web 操作截图（演示材料）
 ├── lab0/                    # 实验 0：环境配置与向量入门
 │   ├── common.py            # 数据目录、连接、打印工具
 │   ├── 01_env_setup.py      # 环境与连通性检查、VECTOR 类型验证
@@ -218,7 +220,7 @@ erDiagram
 - `chunks`(**id**, material_id → materials.id, course_id, owner_id, visibility, chunk_index, content)
 - `qa_logs`(**id**, course_id, student_id, question, answer, citations, backend, created_at)
 
-完整性约束：选课记录以 `(course_id, student_id)` 为主键，数据库层直接阻止重复选课；`courses.code`、`users.username` 唯一；`visibility` 只允许 `course/draft/private`，教师资料限定 `course/draft`；`materials.owner_id` 与登录用户一致才允许修改/删除；资料与分块通过 `material_id` 级联维护（应用层事务删除）。
+完整性约束：选课记录以 `(course_id, student_id)` 为主键，数据库层直接阻止重复选课；`courses.code`、`users.username` 唯一；`visibility` 只允许 `course/draft/private`，教师资料限定 `course/draft`；`materials.owner_id` 与登录用户一致才允许修改/删除；资料与分块通过 `material_id` 级联维护（应用层事务删除）。数据库层另建 6 个外键：`courses.teacher_id → users.id`、`enrollments.course_id → courses.id`、`enrollments.student_id → users.id`、`materials.course_id → courses.id`、`materials.owner_id → users.id`、`chunks.material_id → materials.id`，插入不存在的课程、用户或资料会被外键直接拒绝（错误码 1452）。
 
 **关系表与向量的分工**：6 张关系表是唯一的数据源，负责用户、课程、选课、资料、分块与问答审计；SeekDB 的 Collection 只是检索索引，保存分块文本与 `material_id/course_id/owner_id/visibility` 元数据。两者通过 `chunks.id`（`m{material_id}-c{序号}`）一一对应，写入、改可见性、删除时在同一业务方法内同步更新，读取时以关系表为准回查课程与上传者信息，因此 Collection 的 metadata 不承担关系模式职责。
 
@@ -278,6 +280,8 @@ private = collection.query(query_texts=[q], n_results=3,
 - **RAG 问答**：答案 + 引用来源 + “权限过滤拦下 N 个块”标记，右侧问答历史；
 - **数据统计**：选课人数/容量、资料总数、分块数、可见性分布。
 
+操作截图（演示材料）保存在 `.screenshots/`：登录页、学生课程与选课、选课二次确认、学生资料、教师资料管理、RAG 问答、数据统计，共 7 张。
+
 接口（`lab2/web/app.py`）：`/api/login`、`/api/me`、`/api/courses`、`/api/courses/{id}/enroll|drop`、`/api/materials`、`/api/materials/{id}/download`、`/api/ask`、`/api/qa-history`、`/api/stats/{id}`。除首页、登录和健康检查外，其余接口都要求 `Authorization: Bearer <token>`；课程列表、资料、问答、统计还会按角色与选课关系再次校验数据范围。服务启动时重建 `lab2` 库并写入种子数据，嵌入式连接由全局锁串行访问。
 
 下载接口会按角色再校验一次可见性：学生只能下载已选课程的公开资料与自己的私人资料，草稿与他人私人资料返回 400；教师只能下载自己课程的公开资料与草稿。文件字节保存在 `lab2/storage/`，下载时按真实 MIME 类型返回（`application/pdf`、PPTX/DOCX 的 Office 类型、`text/markdown` 等），内容与上传文件逐字节一致。
@@ -322,7 +326,7 @@ with self._tx() as cur:                      # service.py
 
 | 文件 | 内容 |
 |---|---|
-| [schema.sql](file:///d:/数据库系统/数智系统综合应用实验/sql/schema.sql) | 建库、6 张表、主外键、唯一约束与全部二级索引 |
+| [schema.sql](file:///d:/数据库系统/数智系统综合应用实验/sql/schema.sql) | 建库、6 张表、6 个外键、唯一约束与 8 个二级索引 |
 | [seed.sql](file:///d:/数据库系统/数智系统综合应用实验/sql/seed.sql) | 5 个用户（口令 SHA-256）、3 门课程、3 条选课记录 |
 | [queries.sql](file:///d:/数据库系统/数智系统综合应用实验/sql/queries.sql) | 8 组查询：多表 JOIN、聚合统计、条件查询、权限视角、问答审计、索引验证 |
 
@@ -360,7 +364,7 @@ group by c.id, c.code, c.title, u.display_name, c.capacity;
 | 15 | 数据不存在 | 选不存在的课程 id=999 | 拒绝并回滚 | 400 |
 | 16 | 失败回滚一致性 | 对比失败前后选课记录数 | 数量不变，无半成品 | 通过 |
 
-完整结果见三份 `*_run.log` 与浏览器实测记录；演示脚本把每一项异常都作为断言执行，失败会中断。当前 `lab2` 演示共 18 项校验（业务、权限、事务）全部通过。
+完整结果见三份 `*_run.log` 与 [测试用例与结果.md](file:///d:/数据库系统/数智系统综合应用实验/docs/测试用例与结果.md)（正常流程、非法操作、权限控制、异常处理、检索效果五组用例及实测结果），Web 操作截图见 `.screenshots/`；演示脚本把每一项异常都作为断言执行，失败会中断。当前 `lab2` 演示共 18 项校验（业务、权限、事务）全部通过。
 
 ### 6.10 验收要求对照
 
